@@ -1,0 +1,28 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.wawitapp-mergeDebugResources-59:/values-v31/values-v31.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\rober\\OneDrive\\Escritorio\\Wawitapp\\app\\src\\main\\res\\values-v31\\themes.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "10",
+                        "endColumns": "12",
+                        "endOffsets": "760"
+                    },
+                    "to": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "10",
+                        "endColumns": "12",
+                        "endOffsets": "682"
+                    }
+                }
+            ]
+        }
+    ]
+}
