@@ -230,7 +230,7 @@ fun ChatDetailScreen(
                         onClick = {
                             chatViewModel.sendMessage(
                                 roomId = roomId,
-                                content = "📍 Punto de encuentro sugerido en el barrio (sin GPS)."
+                                content = "📍 Punto de encuentro sugerido en nuestra zona."
                             )
                         },
                         modifier = Modifier

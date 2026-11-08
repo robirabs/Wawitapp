@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="wawitapp_lavender">#B59AE1</color>
+    <color name="wawitapp_splash_lavender">#C5A2E2</color>
     <color name="wawitapp_soft_lavender">#F2ECFA</color>
     <color name="white">#FFFFFF</color>
 </resources>

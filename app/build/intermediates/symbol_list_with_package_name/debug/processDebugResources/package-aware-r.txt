@@ -60,6 +60,7 @@ color vector_tint_color
 color vector_tint_theme_color
 color wawitapp_lavender
 color wawitapp_soft_lavender
+color wawitapp_splash_lavender
 color white
 dimen browser_actions_context_menu_max_width
 dimen browser_actions_context_menu_min_padding
@@ -98,6 +99,7 @@ drawable ic_call_answer_video
 drawable ic_call_answer_video_low
 drawable ic_call_decline
 drawable ic_call_decline_low
+drawable ic_launcher_foreground_emblem
 drawable notification_action_background
 drawable notification_bg
 drawable notification_bg_low
@@ -113,7 +115,16 @@ drawable notification_tile_bg
 drawable notify_panel_notification_icon_bg
 drawable transparent_splash_icon
 drawable wawitapp_isotype
+drawable wawitapp_letter_0
+drawable wawitapp_letter_1
+drawable wawitapp_letter_2
+drawable wawitapp_letter_3
+drawable wawitapp_letter_4
+drawable wawitapp_letter_5
+drawable wawitapp_letter_6
+drawable wawitapp_letter_7
 drawable wawitapp_logo
+drawable wawitapp_splash_emblem
 id accessibility_action_clickable_span
 id accessibility_custom_action_0
 id accessibility_custom_action_1
@@ -225,6 +236,8 @@ layout notification_template_custom_big
 layout notification_template_icon_group
 layout notification_template_part_chronometer
 layout notification_template_part_time
+mipmap ic_launcher
+mipmap ic_launcher_round
 string androidx_startup
 string app_name
 string call_notification_answer_action

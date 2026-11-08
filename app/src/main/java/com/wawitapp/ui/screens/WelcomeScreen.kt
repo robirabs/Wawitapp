@@ -62,13 +62,13 @@ fun WelcomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 28.dp, vertical = 28.dp),
+                .padding(horizontal = 26.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Badge superior estilo iOS
+            // Badge superior cálido y familiar
             Surface(
-                color = PureWhite.copy(alpha = 0.9f),
+                color = PureWhite.copy(alpha = 0.92f),
                 shape = RoundedCornerShape(50),
                 shadowElevation = 1.dp
             ) {
@@ -84,7 +84,7 @@ fun WelcomeScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "100% Gratuita · Sin GPS · 0 a 3 años",
+                        text = "Espacio Familiar · 0 a 3 años",
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = BabyLavenderDark,
                             fontWeight = FontWeight.SemiBold
@@ -93,38 +93,54 @@ fun WelcomeScreen(
                 }
             }
 
-            // Bloque central con Imagotipo Grande (200.dp) sin círculo blanco
+            // Bloque central con Imagotipo Grande (195.dp) y logotipo tipográfico estilo Wallapop
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                WawitappIsotype(size = 200.dp)
+                WawitappIsotype(size = 195.dp)
 
                 Spacer(modifier = Modifier.height(24.dp))
 
+                // Logotipo tipográfico con la misma fuente redondeada de la pantalla de carga
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    WawitappWordmarkGlyphs.forEach { drawableRes ->
+                        WawitappGlyphImage(
+                            drawableRes = drawableRes,
+                            letterHeight = 46.dp,
+                            tintColor = CharcoalText
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
                 Text(
-                    text = "Wawitapp",
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 36.sp,
+                    text = "Comunidad de madres y padres maravillosos.",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = BabyLavenderDark,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.9).sp,
-                        color = CharcoalText
-                    )
+                        fontSize = 19.sp
+                    ),
+                    textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "La red de apoyo para padres primerizos. Regístrate y accede a donaciones de la comunidad de forma 100% gratuita.",
+                    text = "Recetas · Consejos · Experiencias",
                     style = MaterialTheme.typography.bodyLarge.copy(
                         color = SecondaryGrayText,
-                        lineHeight = 23.sp
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp
                     ),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 6.dp)
+                    textAlign = TextAlign.Center
                 )
             }
 
-            // Botones de acción inferiores estilo iPhone
+            // Botones de acción inferiores
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
@@ -141,7 +157,7 @@ fun WelcomeScreen(
                     onClick = onNavigateToRegister
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
                     text = "Sobre Wawitapp.",

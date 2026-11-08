@@ -260,7 +260,7 @@ fun ProfileScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "$userLocation (Sin GPS)",
+                                text = userLocation,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     color = CharcoalText,
                                     fontWeight = FontWeight.Medium
@@ -576,7 +576,7 @@ fun ProfileScreen(
                         IosSettingsRow(
                             icon = Icons.Default.Info,
                             title = "Sobre Wawitapp y Normativas",
-                            subtitle = "Filosofía 100% gratuita y sin GPS",
+                            subtitle = "Filosofía, valores y normativas de la comunidad",
                             onClick = onNavigateToAbout
                         )
                         HorizontalDivider(color = UltraLightGray)

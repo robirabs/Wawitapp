@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.wawitapp-mergeDebugResources-59:/values-v31/values-v31.xml",
+            "outputFile": "C:\\Users\\rober\\.gradle\\daemon\\8.13\\com.wawitapp-mergeDebugResources-59:\\values-v31\\values-v31.xml",
             "map": [
                 {
                     "source": "C:\\Users\\rober\\OneDrive\\Escritorio\\Wawitapp\\app\\src\\main\\res\\values-v31\\themes.xml",
@@ -20,6 +20,30 @@
                         "endLines": "10",
                         "endColumns": "12",
                         "endOffsets": "682"
+                    }
+                }
+            ]
+        },
+        {
+            "outputFile": "com.wawitapp-mergeDebugResources-59:/values-v31/values-v31.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\rober\\OneDrive\\Escritorio\\Wawitapp\\app\\src\\main\\res\\values-v31\\themes.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "10",
+                        "endColumns": "12",
+                        "endOffsets": "790"
+                    },
+                    "to": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "10",
+                        "endColumns": "12",
+                        "endOffsets": "705"
                     }
                 }
             ]
