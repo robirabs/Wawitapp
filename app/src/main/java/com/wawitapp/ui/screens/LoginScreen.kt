@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,7 +42,6 @@ import com.wawitapp.ui.theme.PureWhite
 import com.wawitapp.ui.theme.SecondaryGrayText
 import com.wawitapp.ui.theme.SoftLavender
 import com.wawitapp.ui.theme.WawitappCard
-import com.wawitapp.ui.theme.WawitappOutlinedButton
 import com.wawitapp.ui.theme.WawitappPrimaryButton
 import com.wawitapp.ui.theme.WawitappTextField
 import com.wawitapp.ui.theme.WawitappTopBar
@@ -55,8 +55,8 @@ fun LoginScreen(
     onNavigateToRegister: () -> Unit
 ) {
     val uiState by authViewModel.uiState.collectAsState()
-    var email by rememberSaveable { mutableStateOf("maria.lopez@wawitapp.es") }
-    var password by rememberSaveable { mutableStateOf("123456") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
@@ -66,6 +66,7 @@ fun LoginScreen(
                 onBackClick = onBackClick
             )
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = PureWhite
     ) { innerPadding ->
         Column(
@@ -73,22 +74,20 @@ fun LoginScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
-
             Text(
                 text = "¡Hola de nuevo!",
-                style = MaterialTheme.typography.displayLarge
+                style = MaterialTheme.typography.headlineLarge
             )
 
             Text(
-                text = "Ingresa tus datos para continuar (Modo Local preconfigurado).",
+                text = "Ingresa el correo electrónico y contraseña de tu cuenta registrada en el teléfono.",
                 style = MaterialTheme.typography.bodyLarge.copy(color = SecondaryGrayText)
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             WawitappTextField(
                 value = email,
@@ -143,11 +142,17 @@ fun LoginScreen(
             )
 
             if (uiState.errorMessage != null) {
-                Text(
-                    text = uiState.errorMessage!!,
-                    color = CoralHeart,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                WawitappCard(
+                    containerColor = CoralHeart.copy(alpha = 0.1f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = uiState.errorMessage!!,
+                        color = CoralHeart,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
 
             if (uiState.infoMessage != null) {
@@ -163,7 +168,7 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             WawitappPrimaryButton(
-                text = if (uiState.isLoading) "INGRESANDO..." else "INGRESAR",
+                text = if (uiState.isLoading) "VERIFICANDO..." else "INGRESAR",
                 enabled = !uiState.isLoading,
                 onClick = {
                     authViewModel.login(
@@ -174,21 +179,10 @@ fun LoginScreen(
                 }
             )
 
-            WawitappOutlinedButton(
-                text = "ENTRAR COMO DEMO HISTÓRICO (≥ 3 AÑOS)",
-                onClick = {
-                    authViewModel.login(
-                        email = "carmen.historico@wawitapp.es",
-                        password = "123456",
-                        onSuccess = onLoginSuccess
-                    )
-                }
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "¿Aún no tienes cuenta? Regístrate gratis",
+                text = "¿Primera vez en Wawitapp? Crea una cuenta aquí",
                 color = BabyLavenderDark,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier

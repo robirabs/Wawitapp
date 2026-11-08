@@ -408,27 +408,27 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
 
     @IdentifierNameString
     private static final class LazyClassKeyProvider {
-      static String com_wawitapp_viewmodel_ForumsViewModel = "com.wawitapp.viewmodel.ForumsViewModel";
-
       static String com_wawitapp_viewmodel_CommunityViewModel = "com.wawitapp.viewmodel.CommunityViewModel";
-
-      static String com_wawitapp_viewmodel_DonationsViewModel = "com.wawitapp.viewmodel.DonationsViewModel";
 
       static String com_wawitapp_viewmodel_ChatViewModel = "com.wawitapp.viewmodel.ChatViewModel";
 
-      static String com_wawitapp_viewmodel_AuthViewModel = "com.wawitapp.viewmodel.AuthViewModel";
+      static String com_wawitapp_viewmodel_DonationsViewModel = "com.wawitapp.viewmodel.DonationsViewModel";
 
-      @KeepFieldType
-      ForumsViewModel com_wawitapp_viewmodel_ForumsViewModel2;
+      static String com_wawitapp_viewmodel_ForumsViewModel = "com.wawitapp.viewmodel.ForumsViewModel";
+
+      static String com_wawitapp_viewmodel_AuthViewModel = "com.wawitapp.viewmodel.AuthViewModel";
 
       @KeepFieldType
       CommunityViewModel com_wawitapp_viewmodel_CommunityViewModel2;
 
       @KeepFieldType
+      ChatViewModel com_wawitapp_viewmodel_ChatViewModel2;
+
+      @KeepFieldType
       DonationsViewModel com_wawitapp_viewmodel_DonationsViewModel2;
 
       @KeepFieldType
-      ChatViewModel com_wawitapp_viewmodel_ChatViewModel2;
+      ForumsViewModel com_wawitapp_viewmodel_ForumsViewModel2;
 
       @KeepFieldType
       AuthViewModel com_wawitapp_viewmodel_AuthViewModel2;
@@ -484,27 +484,27 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
 
     @IdentifierNameString
     private static final class LazyClassKeyProvider {
-      static String com_wawitapp_viewmodel_AuthViewModel = "com.wawitapp.viewmodel.AuthViewModel";
-
-      static String com_wawitapp_viewmodel_CommunityViewModel = "com.wawitapp.viewmodel.CommunityViewModel";
-
       static String com_wawitapp_viewmodel_ForumsViewModel = "com.wawitapp.viewmodel.ForumsViewModel";
 
       static String com_wawitapp_viewmodel_DonationsViewModel = "com.wawitapp.viewmodel.DonationsViewModel";
 
+      static String com_wawitapp_viewmodel_AuthViewModel = "com.wawitapp.viewmodel.AuthViewModel";
+
+      static String com_wawitapp_viewmodel_CommunityViewModel = "com.wawitapp.viewmodel.CommunityViewModel";
+
       static String com_wawitapp_viewmodel_ChatViewModel = "com.wawitapp.viewmodel.ChatViewModel";
-
-      @KeepFieldType
-      AuthViewModel com_wawitapp_viewmodel_AuthViewModel2;
-
-      @KeepFieldType
-      CommunityViewModel com_wawitapp_viewmodel_CommunityViewModel2;
 
       @KeepFieldType
       ForumsViewModel com_wawitapp_viewmodel_ForumsViewModel2;
 
       @KeepFieldType
       DonationsViewModel com_wawitapp_viewmodel_DonationsViewModel2;
+
+      @KeepFieldType
+      AuthViewModel com_wawitapp_viewmodel_AuthViewModel2;
+
+      @KeepFieldType
+      CommunityViewModel com_wawitapp_viewmodel_CommunityViewModel2;
 
       @KeepFieldType
       ChatViewModel com_wawitapp_viewmodel_ChatViewModel2;
@@ -653,7 +653,7 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
     }
 
     @Override
-    public void injectWawitappApplication(WawitappApplication arg0) {
+    public void injectWawitappApplication(WawitappApplication wawitappApplication) {
     }
 
     @Override

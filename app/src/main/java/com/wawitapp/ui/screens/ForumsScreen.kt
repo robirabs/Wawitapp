@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.wawitapp.data.model.ForumCategory
 import com.wawitapp.data.model.ForumThread
 import com.wawitapp.ui.theme.BabyLavender
+import com.wawitapp.ui.theme.BabyLavenderDark
 import com.wawitapp.ui.theme.CharcoalText
 import com.wawitapp.ui.theme.PureWhite
 import com.wawitapp.ui.theme.SecondaryGrayText
@@ -88,11 +90,12 @@ fun ForumsScreen(
                 Icon(Icons.Default.Add, contentDescription = "Crear nuevo hilo")
             }
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = PureWhite
     ) { innerPadding ->
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -150,7 +153,6 @@ fun ForumsScreen(
                 }
 
                 item {
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Hilos Recientes y Destacados",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
@@ -215,13 +217,13 @@ private fun ForumCategoryCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(14.dp)
         ) {
             Text(
                 text = category.emoji,
-                fontSize = 30.sp
+                fontSize = 28.sp
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = category.title,
@@ -262,7 +264,7 @@ private fun ForumThreadCard(
         containerColor = UltraLightGray,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(15.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -270,10 +272,7 @@ private fun ForumThreadCard(
             ) {
                 Text(
                     text = "${thread.authorName} · ${thread.relativeTime}",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = SecondaryGrayText,
-                        fontSize = 12.sp
-                    )
+                    style = MaterialTheme.typography.bodySmall
                 )
 
                 if (thread.isRecipe || thread.categoryId == "RECETAS") {
@@ -288,7 +287,7 @@ private fun ForumThreadCard(
                                 Icons.Default.BookmarkBorder
                             },
                             contentDescription = "Fijar receta en perfil personal",
-                            tint = BabyLavender
+                            tint = BabyLavenderDark
                         )
                     }
                 }
@@ -308,7 +307,7 @@ private fun ForumThreadCard(
                 style = MaterialTheme.typography.bodyMedium.copy(color = CharcoalText)
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -319,13 +318,13 @@ private fun ForumThreadCard(
                     Icon(
                         imageVector = if (thread.isUpvotedByMe) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
                         contentDescription = "Votar hilo útil",
-                        tint = BabyLavender,
+                        tint = BabyLavenderDark,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Útil (${thread.upvotesCount})",
-                        color = BabyLavender,
+                        color = BabyLavenderDark,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -334,7 +333,7 @@ private fun ForumThreadCard(
                     TextButton(onClick = onTogglePinRecipe) {
                         Text(
                             text = if (thread.isPinnedToProfile) "📌 Receta fijada" else "Fijar receta",
-                            color = BabyLavender,
+                            color = BabyLavenderDark,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -350,11 +349,10 @@ private fun ForumThreadCard(
                 }
             }
 
-            // Respuestas del hilo con botón de Upvote
             if (thread.replies.isNotEmpty()) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 6.dp)
+                    modifier = Modifier.padding(top = 4.dp)
                 ) {
                     thread.replies.forEach { reply ->
                         Surface(
@@ -369,10 +367,7 @@ private fun ForumThreadCard(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "${reply.authorName} · ${reply.relativeTime}",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            color = SecondaryGrayText,
-                                            fontSize = 11.sp
-                                        )
+                                        style = MaterialTheme.typography.bodySmall
                                     )
                                     Text(
                                         text = reply.content,
@@ -383,13 +378,13 @@ private fun ForumThreadCard(
                                     Icon(
                                         imageVector = if (reply.isUpvotedByMe) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
                                         contentDescription = "Upvote respuesta",
-                                        tint = BabyLavender,
+                                        tint = BabyLavenderDark,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "${reply.upvotesCount}",
-                                        color = BabyLavender,
+                                        color = BabyLavenderDark,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp
                                     )
@@ -435,7 +430,7 @@ private fun CreateForumThreadDialog(
         },
         confirmButton = {
             TextButton(onClick = { onCreate(initialCategoryId, title, body) }) {
-                Text("PUBLICAR HILO", color = BabyLavender, fontWeight = FontWeight.Bold)
+                Text("PUBLICAR HILO", color = BabyLavenderDark, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -474,7 +469,7 @@ private fun ReplyThreadDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSendReply(content) }) {
-                Text("ENVIAR", color = BabyLavender, fontWeight = FontWeight.Bold)
+                Text("ENVIAR", color = BabyLavenderDark, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

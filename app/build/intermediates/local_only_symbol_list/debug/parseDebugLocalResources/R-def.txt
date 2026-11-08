@@ -3,6 +3,12 @@ local
 color wawitapp_lavender
 color wawitapp_soft_lavender
 color white
+drawable donation_abrigo
+drawable donation_carrito
+drawable donation_cuna
+drawable donation_juguetes
+drawable donation_panales
+drawable donation_ropa
 drawable transparent_splash_icon
 drawable wawitapp_isotype
 drawable wawitapp_logo

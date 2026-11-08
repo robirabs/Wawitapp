@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wawitapp.data.model.CommunityPost
 import com.wawitapp.ui.theme.BabyLavender
+import com.wawitapp.ui.theme.BabyLavenderDark
 import com.wawitapp.ui.theme.CharcoalText
 import com.wawitapp.ui.theme.CoralHeart
 import com.wawitapp.ui.theme.PureWhite
@@ -64,6 +66,7 @@ fun CommunityWallScreen(
         topBar = {
             WawitappTopBar(title = "Comunidad Wawitapp")
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = UltraLightGray
     ) { innerPadding ->
         Column(
@@ -71,18 +74,18 @@ fun CommunityWallScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Barra superior de publicación rápida con avatar del usuario y campo "Comparte un consejo..."
+            // Barra superior compacta de publicación rápida
             WawitappCard(
                 containerColor = PureWhite,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp)
+                        .padding(10.dp)
                 ) {
                     UserInitialsAvatar(
                         name = currentUser?.fullName ?: "Tú"
@@ -118,7 +121,7 @@ fun CommunityWallScreen(
             // LazyColumn de publicaciones rápidas
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(posts, key = { it.id }) { post ->
@@ -146,7 +149,7 @@ private fun CommunityPostCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(15.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 UserInitialsAvatar(name = post.authorName)
@@ -158,28 +161,25 @@ private fun CommunityPostCard(
                     )
                     Text(
                         text = post.relativeTime,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = SecondaryGrayText,
-                            fontSize = 12.sp
-                        )
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = post.content,
                 style = MaterialTheme.typography.bodyLarge.copy(color = CharcoalText)
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                // Contador de Corazones ❤️ (#FF5252 cuando está activo)
+                // Contador de Corazones ❤️ (#FF3B30 cuando está activo)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -242,15 +242,15 @@ fun UserInitialsAvatar(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(42.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .background(SoftLavender)
     ) {
         Text(
             text = initials,
-            color = BabyLavender,
+            color = BabyLavenderDark,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp
+            fontSize = 14.sp
         )
     }
 }

@@ -2,29 +2,49 @@ package com.wawitapp.ui.theme
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -37,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wawitapp.R
+import com.wawitapp.domain.util.WorldCitiesCatalog
 
 /**
  * Botón principal tipo píldora (`RoundedCornerShape(50)`) con fondo `#B59AE1`,
@@ -67,7 +88,7 @@ fun WawitappPrimaryButton(
         contentPadding = PaddingValues(vertical = 14.dp, horizontal = 24.dp),
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(52.dp)
     ) {
         Text(
             text = text,
@@ -102,7 +123,7 @@ fun WawitappOutlinedButton(
         contentPadding = PaddingValues(vertical = 14.dp, horizontal = 24.dp),
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(52.dp)
     ) {
         Text(
             text = text,
@@ -175,6 +196,150 @@ fun WawitappTextField(
 }
 
 /**
+ * Selector autocompletable de ciudades del mundo:
+ * - A medida que el usuario escribe (ej. "majadahond"), despliega las coincidencias reales
+ *   (ej. "Majadahonda, Madrid").
+ * - Solo valida la ubicación cuando el usuario hace clic en una opción existente del catálogo,
+ *   impidiendo ingresar ciudades inventadas.
+ */
+@Composable
+fun WawitappCityAutocompleteField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onCitySelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Ubicación (Ciudad / Municipio)"
+) {
+    var showSuggestions by remember { mutableStateOf(false) }
+    val isCityValidated = remember(query) { WorldCitiesCatalog.isValidCity(query) }
+    val matchingCities = remember(query) { WorldCitiesCatalog.searchCities(query, limit = 8) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        WawitappTextField(
+            value = query,
+            onValueChange = { newText ->
+                onQueryChange(newText)
+                showSuggestions = true
+            },
+            label = label,
+            placeholder = "Escribe tu ciudad (ej. Majadahonda, Madrid)",
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = if (isCityValidated) ActiveGreenBadge else BabyLavender
+                )
+            },
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isCityValidated) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Ciudad verificada",
+                            tint = ActiveGreenBadge,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                onQueryChange("")
+                                showSuggestions = true
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Limpiar ciudad",
+                                tint = SecondaryGrayText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = { showSuggestions = !showSuggestions },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Ver ciudades",
+                                tint = SecondaryGrayText
+                            )
+                        }
+                    }
+                }
+            }
+        )
+
+        if (!isCityValidated && query.isNotBlank()) {
+            Text(
+                text = "Selecciona una ciudad de la lista inferior para validarla:",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = BabyLavenderDark,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+            )
+        }
+
+        if ((showSuggestions && !isCityValidated) || (showSuggestions && query.isBlank())) {
+            WawitappCard(
+                containerColor = PureWhite,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 240.dp)
+                ) {
+                    if (matchingCities.isEmpty()) {
+                        Text(
+                            text = "No se encontraron ciudades con \"$query\". Intenta con otra ciudad real.",
+                            style = MaterialTheme.typography.bodyMedium.copy(color = CoralHeart),
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    } else {
+                        matchingCities.forEachIndexed { index, cityOption ->
+                            if (index > 0) {
+                                HorizontalDivider(color = UltraLightGray)
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onCitySelected(cityOption)
+                                        showSuggestions = false
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = BabyLavenderDark,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = cityOption,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = CharcoalText,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Tarjeta (`ElevatedCard`) con esquinas redondeadas estilo iOS (`18.dp`) y elevación sutil (`2.dp`).
  */
 @Composable
@@ -207,50 +372,64 @@ fun WawitappCard(
 }
 
 /**
- * Cabecera superior centrada estilo iOS NavigationBar en Lavanda Bebé (`#B59AE1`).
+ * Cabecera superior compacta estilo iOS NavigationBar en Lavanda Bebé (`#B59AE1`).
+ * Reduce el espacio vertical sobrante para ofrecer un encabezado limpio y proporcionado.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WawitappTopBar(
     title: String,
     onBackClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    CenterAlignedTopAppBar(
-        title = {
+    Surface(
+        color = BabyLavender,
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(46.dp)
+                .padding(horizontal = 8.dp)
+        ) {
+            if (onBackClick != null) {
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBackIos,
+                        contentDescription = "Volver",
+                        tint = PureWhite,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
             Text(
                 text = title,
                 color = PureWhite,
                 fontFamily = IosFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.4).sp,
-                fontSize = 18.sp
+                fontSize = 17.sp,
+                modifier = Modifier.align(Alignment.Center)
             )
-        },
-        navigationIcon = {
-            if (onBackClick != null) {
-                IconButton(onClick = onBackClick) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBackIos,
-                        contentDescription = "Volver",
-                        tint = PureWhite
-                    )
-                }
-            }
-        },
-        actions = actions,
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-            containerColor = BabyLavender,
-            titleContentColor = PureWhite,
-            navigationIconContentColor = PureWhite,
-            actionIconContentColor = PureWhite
-        )
-    )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.align(Alignment.CenterEnd),
+                content = actions
+            )
+        }
+    }
 }
 
 /**
  * Imagotipo oficial de Wawitapp en gran formato, SIN círculo blanco alrededor,
- * recortado limpiamente con esquinas squircle estilo iOS (`24%` del tamaño).
+ * recortado limpiamente con esquinas squircle estilo iOS (`22%` del tamaño).
  */
 @Composable
 fun WawitappIsotype(

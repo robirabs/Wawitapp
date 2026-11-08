@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wawitapp.domain.util.BabyAgeValidator
+import com.wawitapp.domain.util.WorldCitiesCatalog
 import com.wawitapp.ui.theme.ActiveGreenBadge
 import com.wawitapp.ui.theme.ActiveGreenBg
 import com.wawitapp.ui.theme.BabyLavender
@@ -72,6 +74,7 @@ import com.wawitapp.ui.theme.SecondaryGrayText
 import com.wawitapp.ui.theme.SoftLavender
 import com.wawitapp.ui.theme.UltraLightGray
 import com.wawitapp.ui.theme.WawitappCard
+import com.wawitapp.ui.theme.WawitappCityAutocompleteField
 import com.wawitapp.ui.theme.WawitappTextField
 import com.wawitapp.ui.theme.WawitappTopBar
 import com.wawitapp.viewmodel.AuthViewModel
@@ -94,8 +97,8 @@ fun ProfileScreen(
     val allDonations by donationsViewModel.filteredDonations.collectAsState()
     val pinnedRecipes by forumsViewModel.pinnedRecipes.collectAsState()
 
-    val userName = currentUser?.fullName ?: "María López"
-    val userEmail = currentUser?.email ?: "maria.lopez@wawitapp.es"
+    val userName = currentUser?.fullName ?: "Usuario Wawitapp"
+    val userEmail = currentUser?.email ?: "usuario@wawitapp.es"
     val userLocation = currentUser?.manualLocation ?: "Centro, Madrid"
     val babyBirthDate = currentUser?.babyBirthDate ?: LocalDate.now().minusMonths(8)
 
@@ -107,6 +110,7 @@ fun ProfileScreen(
 
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showBirthDatePicker by remember { mutableStateOf(false) }
+    var editErrorMessage by remember { mutableStateOf<String?>(null) }
 
     if (showBirthDatePicker) {
         val datePickerState = rememberDatePickerState()
@@ -145,14 +149,26 @@ fun ProfileScreen(
         EditProfileDialog(
             initialName = userName,
             initialLocation = userLocation,
-            onDismiss = { showEditProfileDialog = false },
-            onSave = { newName, newLocation ->
-                authViewModel.updateProfile(
-                    fullName = newName,
-                    manualLocation = newLocation,
-                    babyBirthDate = babyBirthDate
-                )
+            errorMessage = editErrorMessage,
+            onDismiss = {
+                editErrorMessage = null
                 showEditProfileDialog = false
+            },
+            onSave = { newName, newLocation ->
+                if (!WorldCitiesCatalog.isValidCity(newLocation)) {
+                    editErrorMessage = "Selecciona una ciudad válida de la lista desplegable."
+                } else {
+                    authViewModel.updateProfile(
+                        fullName = newName,
+                        manualLocation = newLocation,
+                        babyBirthDate = babyBirthDate,
+                        onError = { editErrorMessage = it },
+                        onSuccess = {
+                            editErrorMessage = null
+                            showEditProfileDialog = false
+                        }
+                    )
+                }
             }
         )
     }
@@ -172,11 +188,12 @@ fun ProfileScreen(
                 }
             )
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = UltraLightGray
     ) { innerPadding ->
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -191,13 +208,12 @@ fun ProfileScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp)
+                            .padding(20.dp)
                     ) {
-                        // Avatar circular con gradiente lavanda
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(84.dp)
+                                .size(78.dp)
                                 .clip(CircleShape)
                                 .background(
                                     brush = Brush.linearGradient(
@@ -210,30 +226,30 @@ fun ProfileScreen(
                                 .filter { it.isNotEmpty() }
                                 .take(2)
                                 .joinToString("") { it.first().uppercase() }
-                                .ifEmpty { "M" }
+                                .ifEmpty { "W" }
                             Text(
                                 text = initials,
                                 color = PureWhite,
-                                fontSize = 30.sp,
+                                fontSize = 28.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
                             text = userName,
                             style = MaterialTheme.typography.headlineMedium
                         )
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
 
                         Text(
                             text = userEmail,
                             style = MaterialTheme.typography.bodyMedium.copy(color = SecondaryGrayText)
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -244,7 +260,7 @@ fun ProfileScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "$userLocation (Ubicación manual · Sin GPS)",
+                                text = "$userLocation (Sin GPS)",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     color = CharcoalText,
                                     fontWeight = FontWeight.Medium
@@ -252,7 +268,7 @@ fun ProfileScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         // Píldora de estado del perfil (Modo Activo vs Modo Histórico)
                         Surface(
@@ -261,7 +277,7 @@ fun ProfileScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.VerifiedUser,
@@ -283,9 +299,8 @@ fun ProfileScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                        // Estadísticas rápidas del usuario
                         Row(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             modifier = Modifier.fillMaxWidth()
@@ -307,13 +322,13 @@ fun ProfileScreen(
                 }
             }
 
-            // 2. Tarjeta de Regla de 36 Meses y Edad del Bebé
+            // 2. Opción de Modo de Perfil (Modo Activo vs Modo Histórico) y Etapa del Bebé
             item {
                 WawitappCard(
                     containerColor = SoftLavender,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -327,7 +342,7 @@ fun ProfileScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Etapa de tu Bebé (0 a 36 meses)",
+                                    text = "Modo de Cuenta y Edad del Bebé",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
@@ -343,12 +358,12 @@ fun ProfileScreen(
                                     text = BabyAgeValidator.formatBirthDateForDisplay(babyBirthDate),
                                     color = BabyLavenderDark,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp
+                                    fontSize = 12.sp
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         val progress = (ageInMonths.toFloat() / 36f).coerceIn(0f, 1f)
                         LinearProgressIndicator(
@@ -365,9 +380,9 @@ fun ProfileScreen(
 
                         Text(
                             text = if (isHistoricalMode) {
-                                "Tu peque ya superó los 36 meses. Puedes seguir donando artículos y aconsejando en foros, pero la solicitud de donaciones está desactivada para priorizar a nuevos padres primerizos."
+                                "Tu perfil se encuentra en Modo Histórico (≥ 36 meses): puedes ofrecer donaciones y participar en los foros, pero la solicitud de artículos está bloqueada."
                             } else {
-                                "Te quedan ${(36 - ageInMonths).coerceAtLeast(0)} meses dentro del Modo Activo para solicitar y publicar artículos gratuitamente."
+                                "Tu perfil se encuentra en Modo Activo (< 36 meses): tienes acceso completo para solicitar y publicar donaciones."
                             },
                             style = MaterialTheme.typography.bodyMedium.copy(color = CharcoalText)
                         )
@@ -394,9 +409,9 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (isHistoricalMode) {
-                                        "Simular Bebé < 3 años (Pasar a Modo Activo)"
+                                        "Cambiar a Modo Activo (< 3 años)"
                                     } else {
-                                        "Simular Bebé ≥ 3 años (Probar Modo Histórico)"
+                                        "Cambiar a Modo Histórico (≥ 3 años)"
                                     },
                                     color = BabyLavenderDark,
                                     fontWeight = FontWeight.SemiBold,
@@ -414,7 +429,7 @@ fun ProfileScreen(
                     containerColor = PureWhite,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Bookmark,
@@ -428,11 +443,11 @@ fun ProfileScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         if (pinnedRecipes.isEmpty()) {
                             Text(
-                                text = "Aún no has fijado recetas. Ve a la pestaña Foros > Recetas y Alimentación y pulsa 'Fijar receta'.",
+                                text = "Aún no has fijado recetas. Ve a Foros > Recetas y Alimentación y pulsa 'Fijar receta'.",
                                 style = MaterialTheme.typography.bodyMedium.copy(color = SecondaryGrayText)
                             )
                         } else {
@@ -440,7 +455,7 @@ fun ProfileScreen(
                                 if (index > 0) {
                                     HorizontalDivider(
                                         color = UltraLightGray,
-                                        modifier = Modifier.padding(vertical = 8.dp)
+                                        modifier = Modifier.padding(vertical = 6.dp)
                                     )
                                 }
                                 Row(
@@ -474,7 +489,7 @@ fun ProfileScreen(
                     containerColor = PureWhite,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.VolunteerActivism,
@@ -488,11 +503,11 @@ fun ProfileScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         if (myDonations.isEmpty()) {
                             Text(
-                                text = "Todavía no has publicado artículos. Usa el botón '+' en la pestaña Donaciones para compartir lo que tu bebé ya no use.",
+                                text = "Todavía no has publicado artículos. Usa el botón '+' en Donaciones para compartir lo que tu bebé ya no use.",
                                 style = MaterialTheme.typography.bodyMedium.copy(color = SecondaryGrayText)
                             )
                         } else {
@@ -500,7 +515,7 @@ fun ProfileScreen(
                                 if (index > 0) {
                                     HorizontalDivider(
                                         color = UltraLightGray,
-                                        modifier = Modifier.padding(vertical = 8.dp)
+                                        modifier = Modifier.padding(vertical = 6.dp)
                                     )
                                 }
                                 Row(
@@ -546,15 +561,15 @@ fun ProfileScreen(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         IosSettingsRow(
                             icon = Icons.Default.Edit,
-                            title = "Editar nombre y ubicación manual",
+                            title = "Editar nombre y ciudad",
                             subtitle = "$userName · $userLocation",
                             onClick = { showEditProfileDialog = true }
                         )
                         HorizontalDivider(color = UltraLightGray)
                         IosSettingsRow(
                             icon = Icons.Default.CloudOff,
-                            title = "Modo de funcionamiento",
-                            subtitle = "Local (Listo para conectar a Supabase más adelante)",
+                            title = "Almacenamiento en el Teléfono",
+                            subtitle = "Cuenta guardada localmente (Lista para Supabase)",
                             onClick = {}
                         )
                         HorizontalDivider(color = UltraLightGray)
@@ -568,7 +583,7 @@ fun ProfileScreen(
                         IosSettingsRow(
                             icon = Icons.AutoMirrored.Filled.ExitToApp,
                             title = "Cerrar Sesión",
-                            subtitle = "Volver a la pantalla de bienvenida",
+                            subtitle = "Salir de tu cuenta actual",
                             tint = CoralHeart,
                             onClick = { authViewModel.logout(onLogout) }
                         )
@@ -612,7 +627,7 @@ private fun IosSettingsRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Surface(
             color = tint.copy(alpha = 0.14f),
@@ -652,6 +667,7 @@ private fun IosSettingsRow(
 private fun EditProfileDialog(
     initialName: String,
     initialLocation: String,
+    errorMessage: String?,
     onDismiss: () -> Unit,
     onSave: (name: String, location: String) -> Unit
 ) {
@@ -675,12 +691,18 @@ private fun EditProfileDialog(
                     label = "Nombre Completo",
                     placeholder = "Tu nombre"
                 )
-                WawitappTextField(
-                    value = location,
-                    onValueChange = { location = it },
-                    label = "Ubicación Manual (Barrio / Ciudad)",
-                    placeholder = "Ej. Centro, Madrid"
+                WawitappCityAutocompleteField(
+                    query = location,
+                    onQueryChange = { location = it },
+                    onCitySelected = { location = it }
                 )
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        color = CoralHeart,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         },
         confirmButton = {

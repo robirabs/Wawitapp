@@ -1,5 +1,7 @@
 package com.wawitapp.ui.screens
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,13 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.ChildCare
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Crib
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Toys
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -51,14 +50,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wawitapp.R
 import com.wawitapp.data.model.DonationCategory
 import com.wawitapp.data.model.DonationItem
 import com.wawitapp.domain.util.BabyAgeValidator
 import com.wawitapp.ui.theme.BabyLavender
+import com.wawitapp.ui.theme.BabyLavenderDark
 import com.wawitapp.ui.theme.CharcoalText
 import com.wawitapp.ui.theme.HistoricalAmberBg
 import com.wawitapp.ui.theme.HistoricalAmberText
@@ -92,25 +95,8 @@ fun DonationsFeedScreen(
 
     Scaffold(
         topBar = {
-            WawitappTopBar(
-                title = "Donaciones Cerca",
-                actions = {
-                    Surface(
-                        onClick = { donationsViewModel.toggleHistoricalModeForDemo() },
-                        shape = RoundedCornerShape(50),
-                        color = PureWhite.copy(alpha = 0.22f),
-                        modifier = Modifier.padding(end = 12.dp)
-                    ) {
-                        Text(
-                            text = if (isHistoricalMode) "Modo Histórico (≥3a)" else "Modo Activo (<3a)",
-                            color = PureWhite,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            )
+            // El botón de Modo Activo/Histórico se gestiona exclusivamente desde el Perfil del usuario
+            WawitappTopBar(title = "Donaciones Cerca")
         },
         floatingActionButton = {
             FloatingActionButton(
@@ -125,6 +111,7 @@ fun DonationsFeedScreen(
                 )
             }
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = PureWhite
     ) { innerPadding ->
         Column(
@@ -140,28 +127,28 @@ fun DonationsFeedScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Info,
                             contentDescription = null,
                             tint = HistoricalAmberText,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Perfil en Modo Histórico (bebé ≥ 3 años): Puedes publicar donaciones (+), pero la solicitud de artículos está deshabilitada.",
-                            style = MaterialTheme.typography.bodyMedium.copy(
+                            text = "Modo Histórico activo (≥ 3 años): Puedes publicar donaciones (+), pero no solicitar artículos.",
+                            style = MaterialTheme.typography.bodySmall.copy(
                                 color = HistoricalAmberText,
-                                fontSize = 12.sp
+                                fontWeight = FontWeight.Medium
                             )
                         )
                     }
                 }
             }
 
-            // Barra de búsqueda: "Buscar pañales..."
-            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            // Barra de búsqueda compacta: "Buscar pañales..."
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 WawitappTextField(
                     value = searchQuery,
                     onValueChange = donationsViewModel::onSearchQueryChange,
@@ -210,12 +197,12 @@ fun DonationsFeedScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // LazyVerticalGrid (2 columnas) mostrando tarjetas de artículos
+            // LazyVerticalGrid (2 columnas) mostrando tarjetas de artículos con fotografías reales
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
@@ -230,7 +217,7 @@ fun DonationsFeedScreen(
         }
     }
 
-    // Modal de Detalle del Artículo con botón "Solicitar / Contactar"
+    // Modal de Detalle del Artículo con fotografía real y botón "Solicitar / Contactar"
     selectedDonationForDetail?.let { item ->
         ModalBottomSheet(
             onDismissRequest = { selectedDonationForDetail = null },
@@ -239,9 +226,19 @@ fun DonationsFeedScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Image(
+                    painter = painterResource(id = resolveDonationDrawable(item)),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(210.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                )
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -253,7 +250,7 @@ fun DonationsFeedScreen(
                     ) {
                         Text(
                             text = item.category,
-                            color = BabyLavender,
+                            color = BabyLavenderDark,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -295,14 +292,12 @@ fun DonationsFeedScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "⚠️ Tu perfil está en Modo Histórico (bebé ≥ 36 meses). Para garantizar el apoyo a nuevos padres primerizos, el botón de solicitar donaciones se encuentra bloqueado, pero puedes seguir publicando artículos.",
+                            text = "⚠️ Tu perfil está en Modo Histórico (bebé ≥ 36 meses). Para garantizar el apoyo a nuevos padres primerizos, el botón de solicitar donaciones está bloqueado, pero puedes seguir publicando artículos.",
                             style = MaterialTheme.typography.bodyMedium.copy(color = CharcoalText),
                             modifier = Modifier.padding(14.dp)
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
 
                 WawitappPrimaryButton(
                     text = if (isHistoricalMode) {
@@ -318,12 +313,12 @@ fun DonationsFeedScreen(
                     }
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
 
-    // Diálogo para publicar una nueva donación (accesible tanto en Modo Activo como en Modo Histórico)
+    // Diálogo para publicar una nueva donación
     if (showCreateDonationDialog) {
         CreateDonationDialog(
             onDismiss = { showCreateDonationDialog = false },
@@ -339,6 +334,26 @@ fun DonationsFeedScreen(
     }
 }
 
+/**
+ * Asocia cada artículo de donación con su fotografía real correspondiente.
+ */
+@DrawableRes
+private fun resolveDonationDrawable(item: DonationItem): Int {
+    val titleLower = item.title.lowercase()
+    return when {
+        item.id == "don-1" || titleLower.contains("pañal") -> R.drawable.donation_panales
+        item.id == "don-2" || titleLower.contains("lote ropa") || titleLower.contains("bodies") -> R.drawable.donation_ropa
+        item.id == "don-3" || titleLower.contains("juguete") -> R.drawable.donation_juguetes
+        item.id == "don-4" || titleLower.contains("cuna") -> R.drawable.donation_cuna
+        item.id == "don-5" || titleLower.contains("silla") || titleLower.contains("carrito") -> R.drawable.donation_carrito
+        item.id == "don-6" || titleLower.contains("abrigo") || titleLower.contains("buzo") -> R.drawable.donation_abrigo
+        item.category.equals("Pañales", ignoreCase = true) -> R.drawable.donation_panales
+        item.category.equals("Ropa", ignoreCase = true) -> R.drawable.donation_ropa
+        item.category.equals("Juguetes", ignoreCase = true) -> R.drawable.donation_juguetes
+        else -> R.drawable.donation_cuna
+    }
+}
+
 @Composable
 private fun DonationGridCard(
     item: DonationItem,
@@ -350,44 +365,38 @@ private fun DonationGridCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Imagen cuadrada superior
+            // Fotografía cuadrada real del artículo en la parte superior
             Box(
-                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .background(SoftLavender)
             ) {
-                val categoryIcon = when (item.category) {
-                    "Pañales" -> Icons.Default.ChildCare
-                    "Ropa" -> Icons.Default.Checkroom
-                    "Juguetes" -> Icons.Default.Toys
-                    else -> Icons.Default.Crib
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = categoryIcon,
-                        contentDescription = item.title,
-                        tint = BabyLavender,
-                        modifier = Modifier.size(48.dp)
+                Image(
+                    painter = painterResource(id = resolveDonationDrawable(item)),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Surface(
+                    color = PureWhite.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = item.category,
+                        color = BabyLavenderDark,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
-                        color = PureWhite.copy(alpha = 0.85f),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = item.category,
-                            color = BabyLavender,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
                 }
             }
 
-            Column(modifier = Modifier.padding(12.dp)) {
+            Column(modifier = Modifier.padding(11.dp)) {
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -395,7 +404,7 @@ private fun DonationGridCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -407,7 +416,7 @@ private fun DonationGridCard(
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
                         text = item.manualLocation,
-                        style = MaterialTheme.typography.bodyMedium.copy(
+                        style = MaterialTheme.typography.bodySmall.copy(
                             color = SecondaryGrayText,
                             fontSize = 12.sp
                         ),
@@ -446,7 +455,7 @@ private fun CreateDonationDialog(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(84.dp)
+                        .height(76.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -456,13 +465,14 @@ private fun CreateDonationDialog(
                         Icon(
                             imageVector = Icons.Default.AddAPhoto,
                             contentDescription = null,
-                            tint = BabyLavender
+                            tint = BabyLavenderDark
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Subir foto a Supabase Storage",
+                            text = "Fotografía asignada según categoría",
                             color = CharcoalText,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp
                         )
                     }
                 }
@@ -501,7 +511,7 @@ private fun CreateDonationDialog(
             TextButton(
                 onClick = { onPublish(title, description, selectedCategory) }
             ) {
-                Text("PUBLICAR", color = BabyLavender, fontWeight = FontWeight.Bold)
+                Text("PUBLICAR", color = BabyLavenderDark, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

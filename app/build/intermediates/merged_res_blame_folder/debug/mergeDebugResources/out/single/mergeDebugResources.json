@@ -1,15 +1,39 @@
 [
     {
+        "merged": "C:\\Users\\rober\\.gradle\\daemon\\8.13\\com.wawitapp-debug-61:\\drawable_transparent_splash_icon.xml.flat",
+        "source": "C:\\Users\\rober\\.gradle\\daemon\\8.13\\com.wawitapp-main-63:\\drawable\\transparent_splash_icon.xml"
+    },
+    {
+        "merged": "com.wawitapp-debug-61:/drawable_donation_carrito.jpg.flat",
+        "source": "com.wawitapp-main-63:/drawable/donation_carrito.jpg"
+    },
+    {
+        "merged": "com.wawitapp-debug-61:/drawable_donation_panales.jpg.flat",
+        "source": "com.wawitapp-main-63:/drawable/donation_panales.jpg"
+    },
+    {
         "merged": "C:\\Users\\rober\\.gradle\\daemon\\8.13\\com.wawitapp-debug-61:\\drawable_wawitapp_isotype.jpg.flat",
         "source": "C:\\Users\\rober\\.gradle\\daemon\\8.13\\com.wawitapp-main-63:\\drawable\\wawitapp_isotype.jpg"
     },
     {
-        "merged": "com.wawitapp-debug-61:/drawable_transparent_splash_icon.xml.flat",
-        "source": "com.wawitapp-main-63:/drawable/transparent_splash_icon.xml"
+        "merged": "C:\\Users\\rober\\.gradle\\daemon\\8.13\\com.wawitapp-debug-61:\\drawable_wawitapp_isotype.png.flat",
+        "source": "C:\\Users\\rober\\.gradle\\daemon\\8.13\\com.wawitapp-main-63:\\drawable\\wawitapp_isotype.png"
     },
     {
-        "merged": "com.wawitapp-debug-61:/drawable_wawitapp_isotype.png.flat",
-        "source": "com.wawitapp-main-63:/drawable/wawitapp_isotype.png"
+        "merged": "com.wawitapp-debug-61:/drawable_donation_abrigo.jpg.flat",
+        "source": "com.wawitapp-main-63:/drawable/donation_abrigo.jpg"
+    },
+    {
+        "merged": "com.wawitapp-debug-61:/drawable_donation_ropa.jpg.flat",
+        "source": "com.wawitapp-main-63:/drawable/donation_ropa.jpg"
+    },
+    {
+        "merged": "com.wawitapp-debug-61:/drawable_donation_cuna.jpg.flat",
+        "source": "com.wawitapp-main-63:/drawable/donation_cuna.jpg"
+    },
+    {
+        "merged": "com.wawitapp-debug-61:/drawable_donation_juguetes.jpg.flat",
+        "source": "com.wawitapp-main-63:/drawable/donation_juguetes.jpg"
     },
     {
         "merged": "C:\\Users\\rober\\.gradle\\daemon\\8.13\\com.wawitapp-debug-61:\\drawable_wawitapp_logo.jpg.flat",

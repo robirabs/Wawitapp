@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,18 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.wawitapp.data.model.ChatConversation
 import com.wawitapp.data.model.ChatMessage
 import com.wawitapp.ui.theme.BabyLavender
+import com.wawitapp.ui.theme.BabyLavenderDark
 import com.wawitapp.ui.theme.CharcoalText
 import com.wawitapp.ui.theme.PureWhite
 import com.wawitapp.ui.theme.ReceivedBubbleGray
@@ -69,11 +70,12 @@ fun ChatListScreen(
         topBar = {
             WawitappTopBar(title = "Mensajes y Entregas")
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = UltraLightGray
     ) { innerPadding ->
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -88,7 +90,7 @@ fun ChatListScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(14.dp)
                     ) {
                         UserInitialsAvatar(name = conversation.contactName)
                         Spacer(modifier = Modifier.width(12.dp))
@@ -103,23 +105,20 @@ fun ChatListScreen(
                                 )
                                 Text(
                                     text = conversation.updatedAt,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = SecondaryGrayText,
-                                        fontSize = 12.sp
-                                    )
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(3.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
 
                             Text(
                                 text = "📦 Coordinando: ${conversation.coordinatingItemTitle}",
-                                color = BabyLavender,
+                                color = BabyLavenderDark,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.sp
                             )
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(3.dp))
 
                             Text(
                                 text = conversation.lastMessage,
@@ -135,16 +134,6 @@ fun ChatListScreen(
     }
 }
 
-/**
- * Vista de conversación (`ChatDetailScreen`) conforme a la Sección 4.4.4:
- * - TopAppBar con flecha atrás, avatar y nombre del contacto (ej. "Laura G.").
- * - Banner superior fijo bajo la cabecera: "📦 Coordinando: [Nombre del Artículo]" (ej. "Coordinando: Pañales L2").
- * - Lista de mensajes en tiempo real:
- *   - Burbujas enviadas alineadas a la derecha en color lavanda (#B59AE1) con texto blanco.
- *   - Burbujas recibidas alineadas a la izquierda en gris claro (#F1F1F1) con texto oscuro.
- * - Barra inferior con botón +, input redondeado "Escribe un mensaje..." y botón de envío en lavanda (➤).
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatDetailScreen(
     roomId: String,
@@ -160,44 +149,50 @@ fun ChatDetailScreen(
     Scaffold(
         topBar = {
             Column {
-                TopAppBar(
-                    navigationIcon = {
+                // Cabecera compacta sin espacio sobrante
+                Surface(
+                    color = BabyLavender,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .height(48.dp)
+                            .padding(horizontal = 8.dp)
+                    ) {
                         IconButton(onClick = onBackClick) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBackIos,
                                 contentDescription = "Volver",
-                                tint = PureWhite
+                                tint = PureWhite,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    },
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(PureWhite.copy(alpha = 0.25f))
-                            ) {
-                                Text(
-                                    text = contactName.firstOrNull()?.uppercase() ?: "L",
-                                    color = PureWhite,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(PureWhite.copy(alpha = 0.25f))
+                        ) {
                             Text(
-                                text = contactName,
+                                text = contactName.firstOrNull()?.uppercase() ?: "L",
                                 color = PureWhite,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
+                                fontSize = 14.sp
                             )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = BabyLavender
-                    )
-                )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = contactName,
+                            color = PureWhite,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp
+                        )
+                    }
+                }
 
                 // Banner superior fijo bajo la cabecera: "📦 Coordinando: [Nombre del Artículo]"
                 Surface(
@@ -206,13 +201,13 @@ fun ChatDetailScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = "📦 Coordinando: $coordinatingItemTitle",
                             color = CharcoalText,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
+                            fontSize = 13.sp
                         )
                     }
                 }
@@ -228,9 +223,9 @@ fun ChatDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    // Botón +
                     IconButton(
                         onClick = {
                             chatViewModel.sendMessage(
@@ -239,20 +234,19 @@ fun ChatDetailScreen(
                             )
                         },
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(SoftLavender)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Adjuntar nota de entrega",
-                            tint = BabyLavender
+                            tint = BabyLavenderDark
                         )
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    // Input redondeado "Escribe un mensaje..."
                     WawitappTextField(
                         value = messageInput,
                         onValueChange = { messageInput = it },
@@ -262,7 +256,6 @@ fun ChatDetailScreen(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    // Botón de envío en lavanda (➤)
                     IconButton(
                         onClick = {
                             if (messageInput.isNotBlank()) {
@@ -271,7 +264,7 @@ fun ChatDetailScreen(
                             }
                         },
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(BabyLavender)
                     ) {
@@ -284,10 +277,11 @@ fun ChatDetailScreen(
                 }
             }
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = PureWhite
     ) { innerPadding ->
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -317,13 +311,13 @@ private fun ChatBubbleItem(message: ChatMessage) {
             ),
             modifier = Modifier.widthIn(max = 290.dp)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
                 Text(
                     text = message.content,
                     color = if (isSent) PureWhite else CharcoalText,
                     fontSize = 15.sp
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = message.timestamp,
                     color = if (isSent) PureWhite.copy(alpha = 0.8f) else SecondaryGrayText,

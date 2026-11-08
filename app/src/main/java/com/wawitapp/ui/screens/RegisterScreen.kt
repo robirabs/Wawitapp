@@ -6,17 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
@@ -48,13 +50,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.wawitapp.domain.util.BabyAgeValidator
+import com.wawitapp.domain.util.EmailValidator
+import com.wawitapp.ui.theme.ActiveGreenBadge
 import com.wawitapp.ui.theme.BabyLavender
+import com.wawitapp.ui.theme.BabyLavenderDark
 import com.wawitapp.ui.theme.CharcoalText
 import com.wawitapp.ui.theme.CoralHeart
 import com.wawitapp.ui.theme.PureWhite
 import com.wawitapp.ui.theme.SecondaryGrayText
 import com.wawitapp.ui.theme.SoftLavender
 import com.wawitapp.ui.theme.WawitappCard
+import com.wawitapp.ui.theme.WawitappCityAutocompleteField
 import com.wawitapp.ui.theme.WawitappPrimaryButton
 import com.wawitapp.ui.theme.WawitappTextField
 import com.wawitapp.ui.theme.WawitappTopBar
@@ -81,6 +87,7 @@ fun RegisterScreen(
     var acceptedCommunityRules by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    val isEmailValid = remember(email) { EmailValidator.isValidEmail(email) }
     val selectedBirthDate: LocalDate? = babyBirthDateEpochDay?.let { LocalDate.ofEpochDay(it) }
     val formattedBirthDate = selectedBirthDate?.let { BabyAgeValidator.formatBirthDateForDisplay(it) } ?: ""
 
@@ -100,7 +107,7 @@ fun RegisterScreen(
                         showDatePicker = false
                     }
                 ) {
-                    Text("Aceptar", color = BabyLavender, fontWeight = FontWeight.Bold)
+                    Text("Aceptar", color = BabyLavenderDark, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -120,6 +127,7 @@ fun RegisterScreen(
                 onBackClick = onBackClick
             )
         },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = PureWhite
     ) { innerPadding ->
         Column(
@@ -127,8 +135,8 @@ fun RegisterScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "Crear Cuenta",
@@ -136,7 +144,7 @@ fun RegisterScreen(
             )
 
             Text(
-                text = "Únete a la red solidaria para familias con bebés de 0 a 3 años. Sin GPS: tú decides qué barrio o ciudad compartir.",
+                text = "Únete a la red solidaria para familias con bebés de 0 a 3 años. Tus datos se guardarán de forma segura en tu teléfono.",
                 style = MaterialTheme.typography.bodyMedium.copy(color = SecondaryGrayText)
             )
 
@@ -148,26 +156,49 @@ fun RegisterScreen(
                     authViewModel.clearMessages()
                 },
                 label = "Nombre Completo",
-                placeholder = "Tu nombre",
+                placeholder = "Tu nombre y apellido",
                 leadingIcon = {
                     Icon(Icons.Default.Person, contentDescription = null, tint = BabyLavender)
                 }
             )
 
-            // 2. Correo Electrónico
-            WawitappTextField(
-                value = email,
-                onValueChange = {
-                    email = it
-                    authViewModel.clearMessages()
-                },
-                label = "Correo Electrónico",
-                placeholder = "ejemplo@correo.com",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                leadingIcon = {
-                    Icon(Icons.Default.Email, contentDescription = null, tint = BabyLavender)
+            // 2. Correo Electrónico con validación en tiempo real
+            Column {
+                WawitappTextField(
+                    value = email,
+                    onValueChange = {
+                        email = it
+                        authViewModel.clearMessages()
+                    },
+                    label = "Correo Electrónico",
+                    placeholder = "ejemplo@correo.com",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            tint = if (isEmailValid) ActiveGreenBadge else BabyLavender
+                        )
+                    },
+                    trailingIcon = {
+                        if (isEmailValid) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Correo válido",
+                                tint = ActiveGreenBadge,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                )
+                if (email.isNotBlank() && !isEmailValid) {
+                    Text(
+                        text = "Formato de correo inválido (debe incluir @ y un dominio válido como .com o .es).",
+                        style = MaterialTheme.typography.bodySmall.copy(color = CoralHeart),
+                        modifier = Modifier.padding(start = 6.dp, top = 3.dp)
+                    )
                 }
-            )
+            }
 
             // 3. Contraseña
             WawitappTextField(
@@ -198,17 +229,16 @@ fun RegisterScreen(
                 }
             )
 
-            // 4. Ubicación (Barrio / Ciudad) - Privacidad por Diseño (Sin GPS)
-            WawitappTextField(
-                value = manualLocation,
-                onValueChange = {
+            // 4. Ubicación autocompletable con validación estricta del catálogo mundial de ciudades
+            WawitappCityAutocompleteField(
+                query = manualLocation,
+                onQueryChange = {
                     manualLocation = it
                     authViewModel.clearMessages()
                 },
-                label = "Ubicación (Barrio / Ciudad)",
-                placeholder = "Centro, Madrid",
-                leadingIcon = {
-                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = BabyLavender)
+                onCitySelected = { validCity ->
+                    manualLocation = validCity
+                    authViewModel.clearMessages()
                 }
             )
 
@@ -229,7 +259,7 @@ fun RegisterScreen(
                     },
                     trailingIcon = {
                         TextButton(onClick = { showDatePicker = true }) {
-                            Text("Elegir", color = BabyLavender, fontWeight = FontWeight.Bold)
+                            Text("Elegir", color = BabyLavenderDark, fontWeight = FontWeight.Bold)
                         }
                     }
                 )
@@ -265,7 +295,7 @@ fun RegisterScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { acceptedCommunityRules = !acceptedCommunityRules }
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = 2.dp)
             ) {
                 Checkbox(
                     checked = acceptedCommunityRules,
@@ -283,14 +313,20 @@ fun RegisterScreen(
             }
 
             if (uiState.errorMessage != null) {
-                Text(
-                    text = uiState.errorMessage!!,
-                    color = CoralHeart,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                WawitappCard(
+                    containerColor = CoralHeart.copy(alpha = 0.1f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = uiState.errorMessage!!,
+                        color = CoralHeart,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             WawitappPrimaryButton(
                 text = if (uiState.isLoading) "REGISTRANDO..." else "REGISTRARSE",

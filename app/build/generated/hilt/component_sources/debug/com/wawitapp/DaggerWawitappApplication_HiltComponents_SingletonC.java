@@ -36,6 +36,7 @@ import dagger.hilt.android.internal.lifecycle.DefaultViewModelFactories_Internal
 import dagger.hilt.android.internal.managers.ActivityRetainedComponentManager_LifecycleModule_ProvideActivityRetainedLifecycleFactory;
 import dagger.hilt.android.internal.managers.SavedStateHandleHolder;
 import dagger.hilt.android.internal.modules.ApplicationContextModule;
+import dagger.hilt.android.internal.modules.ApplicationContextModule_ProvideContextFactory;
 import dagger.internal.DaggerGenerated;
 import dagger.internal.DoubleCheck;
 import dagger.internal.IdentifierNameString;
@@ -71,25 +72,20 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
     return new Builder();
   }
 
-  public static WawitappApplication_HiltComponents.SingletonC create() {
-    return new Builder().build();
-  }
-
   public static final class Builder {
+    private ApplicationContextModule applicationContextModule;
+
     private Builder() {
     }
 
-    /**
-     * @deprecated This module is declared, but an instance is not used in the component. This method is a no-op. For more, see https://dagger.dev/unused-modules.
-     */
-    @Deprecated
     public Builder applicationContextModule(ApplicationContextModule applicationContextModule) {
-      Preconditions.checkNotNull(applicationContextModule);
+      this.applicationContextModule = Preconditions.checkNotNull(applicationContextModule);
       return this;
     }
 
     public WawitappApplication_HiltComponents.SingletonC build() {
-      return new SingletonCImpl();
+      Preconditions.checkBuilderRequirement(applicationContextModule, ApplicationContextModule.class);
+      return new SingletonCImpl(applicationContextModule);
     }
   }
 
@@ -408,21 +404,15 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
 
     @IdentifierNameString
     private static final class LazyClassKeyProvider {
-      static String com_wawitapp_viewmodel_CommunityViewModel = "com.wawitapp.viewmodel.CommunityViewModel";
-
-      static String com_wawitapp_viewmodel_ChatViewModel = "com.wawitapp.viewmodel.ChatViewModel";
-
       static String com_wawitapp_viewmodel_DonationsViewModel = "com.wawitapp.viewmodel.DonationsViewModel";
 
       static String com_wawitapp_viewmodel_ForumsViewModel = "com.wawitapp.viewmodel.ForumsViewModel";
 
       static String com_wawitapp_viewmodel_AuthViewModel = "com.wawitapp.viewmodel.AuthViewModel";
 
-      @KeepFieldType
-      CommunityViewModel com_wawitapp_viewmodel_CommunityViewModel2;
+      static String com_wawitapp_viewmodel_ChatViewModel = "com.wawitapp.viewmodel.ChatViewModel";
 
-      @KeepFieldType
-      ChatViewModel com_wawitapp_viewmodel_ChatViewModel2;
+      static String com_wawitapp_viewmodel_CommunityViewModel = "com.wawitapp.viewmodel.CommunityViewModel";
 
       @KeepFieldType
       DonationsViewModel com_wawitapp_viewmodel_DonationsViewModel2;
@@ -432,6 +422,12 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
 
       @KeepFieldType
       AuthViewModel com_wawitapp_viewmodel_AuthViewModel2;
+
+      @KeepFieldType
+      ChatViewModel com_wawitapp_viewmodel_ChatViewModel2;
+
+      @KeepFieldType
+      CommunityViewModel com_wawitapp_viewmodel_CommunityViewModel2;
     }
   }
 
@@ -484,7 +480,7 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
 
     @IdentifierNameString
     private static final class LazyClassKeyProvider {
-      static String com_wawitapp_viewmodel_ForumsViewModel = "com.wawitapp.viewmodel.ForumsViewModel";
+      static String com_wawitapp_viewmodel_ChatViewModel = "com.wawitapp.viewmodel.ChatViewModel";
 
       static String com_wawitapp_viewmodel_DonationsViewModel = "com.wawitapp.viewmodel.DonationsViewModel";
 
@@ -492,10 +488,10 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
 
       static String com_wawitapp_viewmodel_CommunityViewModel = "com.wawitapp.viewmodel.CommunityViewModel";
 
-      static String com_wawitapp_viewmodel_ChatViewModel = "com.wawitapp.viewmodel.ChatViewModel";
+      static String com_wawitapp_viewmodel_ForumsViewModel = "com.wawitapp.viewmodel.ForumsViewModel";
 
       @KeepFieldType
-      ForumsViewModel com_wawitapp_viewmodel_ForumsViewModel2;
+      ChatViewModel com_wawitapp_viewmodel_ChatViewModel2;
 
       @KeepFieldType
       DonationsViewModel com_wawitapp_viewmodel_DonationsViewModel2;
@@ -507,7 +503,7 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
       CommunityViewModel com_wawitapp_viewmodel_CommunityViewModel2;
 
       @KeepFieldType
-      ChatViewModel com_wawitapp_viewmodel_ChatViewModel2;
+      ForumsViewModel com_wawitapp_viewmodel_ForumsViewModel2;
     }
 
     private static final class SwitchingProvider<T> implements Provider<T> {
@@ -622,6 +618,8 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
   }
 
   private static final class SingletonCImpl extends WawitappApplication_HiltComponents.SingletonC {
+    private final ApplicationContextModule applicationContextModule;
+
     private final SingletonCImpl singletonCImpl = this;
 
     private Provider<SupabaseClient> provideSupabaseClientProvider;
@@ -636,14 +634,14 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
 
     private Provider<ForumsRepository> forumsRepositoryProvider;
 
-    private SingletonCImpl() {
-
-      initialize();
+    private SingletonCImpl(ApplicationContextModule applicationContextModuleParam) {
+      this.applicationContextModule = applicationContextModuleParam;
+      initialize(applicationContextModuleParam);
 
     }
 
     @SuppressWarnings("unchecked")
-    private void initialize() {
+    private void initialize(final ApplicationContextModule applicationContextModuleParam) {
       this.provideSupabaseClientProvider = DoubleCheck.provider(new SwitchingProvider<SupabaseClient>(singletonCImpl, 1));
       this.authRepositoryProvider = DoubleCheck.provider(new SwitchingProvider<AuthRepository>(singletonCImpl, 0));
       this.chatRepositoryProvider = DoubleCheck.provider(new SwitchingProvider<ChatRepository>(singletonCImpl, 2));
@@ -686,7 +684,7 @@ public final class DaggerWawitappApplication_HiltComponents_SingletonC {
       public T get() {
         switch (id) {
           case 0: // com.wawitapp.data.repository.AuthRepository 
-          return (T) new AuthRepository(singletonCImpl.provideSupabaseClientProvider.get());
+          return (T) new AuthRepository(ApplicationContextModule_ProvideContextFactory.provideContext(singletonCImpl.applicationContextModule), singletonCImpl.provideSupabaseClientProvider.get());
 
           case 1: // io.github.jan.supabase.SupabaseClient 
           return (T) SupabaseClientModule_ProvideSupabaseClientFactory.provideSupabaseClient();

@@ -1,6 +1,7 @@
 package com.wawitapp.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubble
@@ -15,6 +16,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,7 +44,6 @@ import com.wawitapp.ui.screens.ProfileScreen
 import com.wawitapp.ui.screens.RegisterScreen
 import com.wawitapp.ui.screens.SplashScreen
 import com.wawitapp.ui.screens.WelcomeScreen
-import com.wawitapp.ui.theme.BabyLavender
 import com.wawitapp.ui.theme.BabyLavenderDark
 import com.wawitapp.ui.theme.IosFontFamily
 import com.wawitapp.ui.theme.PureWhite
@@ -104,6 +105,8 @@ fun WawitappNavHost(
     forumsViewModel: ForumsViewModel = hiltViewModel(),
     chatViewModel: ChatViewModel = hiltViewModel()
 ) {
+    val currentUser by authViewModel.currentUser.collectAsState()
+
     NavHost(
         navController = navController,
         startDestination = SplashRoute
@@ -111,7 +114,8 @@ fun WawitappNavHost(
         composable<SplashRoute> {
             SplashScreen(
                 onSplashFinished = {
-                    navController.navigate(WelcomeRoute) {
+                    val destination: Any = if (currentUser != null) MainScaffoldRoute else WelcomeRoute
+                    navController.navigate(destination) {
                         popUpTo(SplashRoute) { inclusive = true }
                     }
                 }
@@ -122,14 +126,7 @@ fun WawitappNavHost(
             WelcomeScreen(
                 onNavigateToLogin = { navController.navigate(LoginRoute) },
                 onNavigateToRegister = { navController.navigate(RegisterRoute) },
-                onNavigateToAbout = { navController.navigate(AboutRoute) },
-                onQuickLocalAccess = {
-                    authViewModel.quickLocalLogin {
-                        navController.navigate(MainScaffoldRoute) {
-                            popUpTo(WelcomeRoute) { inclusive = true }
-                        }
-                    }
-                }
+                onNavigateToAbout = { navController.navigate(AboutRoute) }
             )
         }
 
@@ -207,12 +204,9 @@ fun WawitappNavHost(
 }
 
 /**
- * Contenedor Principal con Barra de Navegación Inferior estilo iOS TabBar de 5 pestañas:
- * 1. Donaciones Cerca (`DonationsFeedScreen`)
- * 2. Comunidad Wawitapp (`CommunityWallScreen`)
- * 3. Foros de Apoyo (`ForumsScreen`)
- * 4. Chat Privado (`ChatListScreen`)
- * 5. Mi Perfil (`ProfileScreen`)
+ * Contenedor Principal con Barra de Navegación Inferior estilo iOS TabBar de 5 pestañas.
+ * Configurado con `contentWindowInsets = WindowInsets(0, 0, 0, 0)` para evitar doble padding
+ * superior con los encabezados de cada pantalla.
  */
 @Composable
 fun MainScaffold(
@@ -229,6 +223,7 @@ fun MainScaffold(
     val tabs = MainBottomTab.entries
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar(
                 containerColor = PureWhite,
@@ -268,7 +263,7 @@ fun MainScaffold(
         }
     ) { innerPadding ->
         Box(
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
         ) {
             when (tabs[selectedTabIndex]) {
                 MainBottomTab.DONATIONS -> {

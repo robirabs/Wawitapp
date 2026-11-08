@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,8 +43,7 @@ import com.wawitapp.ui.theme.WawitappPrimaryButton
 fun WelcomeScreen(
     onNavigateToLogin: () -> Unit,
     onNavigateToRegister: () -> Unit,
-    onNavigateToAbout: () -> Unit,
-    onQuickLocalAccess: () -> Unit
+    onNavigateToAbout: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -62,13 +61,14 @@ fun WelcomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 28.dp, vertical = 36.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 28.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Badge superior estilo iOS
             Surface(
-                color = PureWhite.copy(alpha = 0.85f),
+                color = PureWhite.copy(alpha = 0.9f),
                 shape = RoundedCornerShape(50),
                 shadowElevation = 1.dp
             ) {
@@ -93,11 +93,11 @@ fun WelcomeScreen(
                 }
             }
 
-            // Bloque central con Imagotipo Grande (195.dp) sin círculo blanco
+            // Bloque central con Imagotipo Grande (200.dp) sin círculo blanco
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                WawitappIsotype(size = 195.dp)
+                WawitappIsotype(size = 200.dp)
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -141,38 +141,7 @@ fun WelcomeScreen(
                     onClick = onNavigateToRegister
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Acceso rápido local con 1 toque para probar toda la app sin configurar Supabase aún
-                Surface(
-                    onClick = onQuickLocalAccess,
-                    color = SoftLavender,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Bolt,
-                            contentDescription = null,
-                            tint = BabyLavenderDark,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Explorar en Modo Local (Sin registro)",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = BabyLavenderDark,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
                     text = "Sobre Wawitapp.",
