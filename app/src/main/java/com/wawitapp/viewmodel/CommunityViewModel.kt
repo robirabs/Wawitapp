@@ -33,7 +33,11 @@ class CommunityViewModel @Inject constructor(
         communityRepository.toggleLike(postId)
     }
 
-    fun addQuickComment(postId: String) {
-        communityRepository.incrementCommentCount(postId)
+    fun addComment(postId: String, commentText: String) {
+        communityRepository.addComment(
+            user = currentUser.value,
+            postId = postId,
+            commentText = commentText
+        )
     }
 }

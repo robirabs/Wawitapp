@@ -1,6 +1,7 @@
 package com.wawitapp.data.repository
 
 import com.wawitapp.BuildConfig
+import com.wawitapp.data.model.CommunityComment
 import com.wawitapp.data.model.CommunityPost
 import com.wawitapp.data.model.UserProfile
 import io.github.jan.supabase.SupabaseClient
@@ -33,7 +34,8 @@ class CommunityRepository @Inject constructor(
                 likesCount = 0,
                 commentsCount = 0,
                 relativeTime = "Hace un momento",
-                isLikedByMe = false
+                isLikedByMe = false,
+                comments = emptyList()
             )
             if (isSupabaseActive) {
                 supabaseClient.from("community_posts").insert(newPost)
@@ -59,11 +61,32 @@ class CommunityRepository @Inject constructor(
         }
     }
 
-    fun incrementCommentCount(postId: String) {
+    fun addComment(user: UserProfile?, postId: String, commentText: String) {
+        val trimmed = commentText.trim()
+        if (trimmed.isEmpty()) return
+
+        val authorDisplay = if (user != null) {
+            "${user.fullName} · ${user.manualLocation}"
+        } else {
+            "Mamá/Papá Wawitapp"
+        }
+
+        val newComment = CommunityComment(
+            id = UUID.randomUUID().toString(),
+            postId = postId,
+            authorName = authorDisplay,
+            content = trimmed,
+            relativeTime = "Ahora mismo"
+        )
+
         _posts.update { currentList ->
             currentList.map { post ->
                 if (post.id == postId) {
-                    post.copy(commentsCount = post.commentsCount + 1)
+                    val updatedComments = post.comments + newComment
+                    post.copy(
+                        comments = updatedComments,
+                        commentsCount = updatedComments.size
+                    )
                 } else {
                     post
                 }
@@ -78,9 +101,25 @@ class CommunityRepository @Inject constructor(
             authorName = "Laura G. · Centro, Madrid",
             content = "¡Consejo para padres primerizos! Si vuestro bebé tiene cólicos por la tarde, el porteo ergonómico junto con ruido blanco suave y masajes en sentido de las agujas del reloj nos salvó las noches del segundo mes 💜.",
             likesCount = 24,
-            commentsCount = 8,
+            commentsCount = 2,
             relativeTime = "Hace 2 horas",
-            isLikedByMe = true
+            isLikedByMe = true,
+            comments = listOf(
+                CommunityComment(
+                    id = "c-1",
+                    postId = "post-1",
+                    authorName = "Carlos M. · Chamberí, Madrid",
+                    content = "¡Totalmente cierto! A nosotros el fular elástico por las tardes nos cambió la vida.",
+                    relativeTime = "Hace 1 hora"
+                ),
+                CommunityComment(
+                    id = "c-2",
+                    postId = "post-1",
+                    authorName = "Elena R. · Majadahonda, Madrid",
+                    content = "Gracias por compartirlo Laura, lo probaremos esta misma noche con nuestro peque.",
+                    relativeTime = "Hace 35 min"
+                )
+            )
         ),
         CommunityPost(
             id = "post-2",
@@ -88,9 +127,18 @@ class CommunityRepository @Inject constructor(
             authorName = "Diego y Ana · Majadahonda, Madrid",
             content = "Hemos dejado en Donaciones Cerca un lote de bodies 0-6 meses y una bañera plegable. ¡Qué alegría ver que todo sigue circulando entre familias del barrio de forma 100% gratuita!",
             likesCount = 19,
-            commentsCount = 5,
+            commentsCount = 1,
             relativeTime = "Hace 4 horas",
-            isLikedByMe = false
+            isLikedByMe = false,
+            comments = listOf(
+                CommunityComment(
+                    id = "c-3",
+                    postId = "post-2",
+                    authorName = "Marta V. · Retiro, Madrid",
+                    content = "¡Qué detallazo chicos! Así nos ayudamos entre todas las familias.",
+                    relativeTime = "Hace 2 horas"
+                )
+            )
         ),
         CommunityPost(
             id = "post-3",
@@ -98,9 +146,18 @@ class CommunityRepository @Inject constructor(
             authorName = "Carmen P. (Modo Histórico · 38 m)",
             content = "Mi peque ya cumplió los 3 añitos así que pasamos a Modo Histórico. Aunque ya no solicitamos artículos, seguiremos por aquí donando toda la ropa que se le queda pequeña y compartiendo recetas BLW.",
             likesCount = 42,
-            commentsCount = 12,
+            commentsCount = 1,
             relativeTime = "Ayer",
-            isLikedByMe = true
+            isLikedByMe = true,
+            comments = listOf(
+                CommunityComment(
+                    id = "c-4",
+                    postId = "post-3",
+                    authorName = "Lucía F. · Centro, Madrid",
+                    content = "¡Felicidades por esos 3 añitos Carmen! Tus recetas en los foros son nuestras favoritas.",
+                    relativeTime = "Ayer"
+                )
+            )
         )
     )
 }

@@ -1,5 +1,6 @@
 package com.wawitapp.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,15 +19,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -40,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wawitapp.data.model.CommunityComment
 import com.wawitapp.data.model.CommunityPost
 import com.wawitapp.ui.theme.BabyLavender
 import com.wawitapp.ui.theme.BabyLavenderDark
@@ -118,7 +123,7 @@ fun CommunityWallScreen(
                 }
             }
 
-            // LazyColumn de publicaciones rápidas
+            // LazyColumn de publicaciones con sección desplegable de comentarios reales
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -128,7 +133,9 @@ fun CommunityWallScreen(
                     CommunityPostCard(
                         post = post,
                         onLikeClick = { communityViewModel.toggleLike(post.id) },
-                        onCommentClick = { communityViewModel.addQuickComment(post.id) }
+                        onSendComment = { commentText ->
+                            communityViewModel.addComment(post.id, commentText)
+                        }
                     )
                 }
             }
@@ -140,8 +147,11 @@ fun CommunityWallScreen(
 private fun CommunityPostCard(
     post: CommunityPost,
     onLikeClick: () -> Unit,
-    onCommentClick: () -> Unit
+    onSendComment: (String) -> Unit
 ) {
+    var commentsExpanded by rememberSaveable(post.id) { mutableStateOf(false) }
+    var commentDraft by rememberSaveable(post.id) { mutableStateOf("") }
+
     WawitappCard(
         containerColor = PureWhite,
         modifier = Modifier.fillMaxWidth()
@@ -201,28 +211,115 @@ private fun CommunityPostCard(
                     )
                 }
 
-                // Contador de Comentarios 💬
+                // Botón de Comentarios 💬: Al pulsar abre/cierra la caja para leer y escribir comentarios
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clickable(onClick = onCommentClick)
+                        .clickable { commentsExpanded = !commentsExpanded }
                         .padding(vertical = 4.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.ChatBubbleOutline,
-                        contentDescription = "Comentarios",
-                        tint = SecondaryGrayText,
+                        contentDescription = "Comentar publicación",
+                        tint = if (commentsExpanded) BabyLavenderDark else SecondaryGrayText,
                         modifier = Modifier.size(19.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "${post.commentsCount}",
-                        color = SecondaryGrayText,
+                        text = "${post.commentsCount} comentarios",
+                        color = if (commentsExpanded) BabyLavenderDark else SecondaryGrayText,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
                     )
                 }
             }
+
+            // Sección desplegable con los comentarios de la publicación y el campo para escribir uno nuevo
+            AnimatedVisibility(visible = commentsExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                ) {
+                    HorizontalDivider(color = UltraLightGray)
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (post.comments.isEmpty()) {
+                        Text(
+                            text = "Sé la primera persona en comentar este consejo 💜",
+                            style = MaterialTheme.typography.bodySmall.copy(color = SecondaryGrayText),
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(bottom = 10.dp)
+                        ) {
+                            post.comments.forEach { comment ->
+                                CommentBubbleItem(comment = comment)
+                            }
+                        }
+                    }
+
+                    // Campo para escribir un nuevo comentario en esta publicación
+                    WawitappTextField(
+                        value = commentDraft,
+                        onValueChange = { commentDraft = it },
+                        placeholder = "Escribe un comentario...",
+                        singleLine = false,
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (commentDraft.isNotBlank()) {
+                                        onSendComment(commentDraft)
+                                        commentDraft = ""
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "Enviar comentario",
+                                    tint = BabyLavenderDark
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentBubbleItem(comment: CommunityComment) {
+    Surface(
+        color = SoftLavender.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = comment.authorName,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = BabyLavenderDark,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Text(
+                    text = comment.relativeTime,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp)
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = comment.content,
+                style = MaterialTheme.typography.bodyMedium.copy(color = CharcoalText)
+            )
         }
     }
 }
