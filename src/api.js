@@ -1,0 +1,1239 @@
+import { supabase } from './config.js';
+import {
+  canRequestDonations,
+  compressImageFile,
+  extractDisplayAuthorName,
+  extractLocationFromAuthorName,
+  formatChatTime,
+  formatFriendshipDisplayName,
+  formatRelativeTime,
+  isValidCity,
+  isValidEmail,
+  normalizeFamilyBabies,
+  normalizeInviteCode,
+  resolveEffectiveBabyBirthDate,
+  toFriendlySpanishError,
+} from './utils.js';
+import { emit, patchState, showToast, state } from './state.js';
+
+let realtimeChannels = [];
+
+function unwrapSingle(data) {
+  return Array.isArray(data) ? data[0] || null : data || null;
+}
+
+function stopRealtime() {
+  for (const ch of realtimeChannels) {
+    try {
+      supabase.removeChannel(ch);
+    } catch {
+      // ignore
+    }
+  }
+  realtimeChannels = [];
+}
+
+export function startRealtime() {
+  stopRealtime();
+  const user = state.currentUser;
+  if (!user) return;
+
+  const mainChannel = supabase
+    .channel(`wawitapp-web-sync-${user.id}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'community_posts' }, () => refreshPosts())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'community_comments' }, () => refreshPosts())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'donations' }, () => refreshDonations())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'donation_requests' }, () => refreshDonations())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, () => refreshConversations())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages' }, (payload) => {
+      const roomId = payload.new?.room_id || payload.old?.room_id;
+      if (roomId && roomId === state.activeRoomId) {
+        loadRoomMessages(roomId);
+      }
+      refreshConversations();
+    })
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'user_notifications', filter: `recipient_user_id=eq.${user.id}` },
+      () => refreshNotifications()
+    )
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'family_friendships' }, () => {
+      refreshFamilySocial();
+      refreshPosts();
+    })
+    .subscribe();
+
+  realtimeChannels.push(mainChannel);
+}
+
+// ==================== AUTH & PROFILE ====================
+export async function initAuth() {
+  const { data } = await supabase.auth.getSession();
+  await handleSessionChange(data.session);
+
+  supabase.auth.onAuthStateChange(async (_event, session) => {
+    await handleSessionChange(session);
+  });
+}
+
+async function handleSessionChange(session) {
+  if (!session?.user) {
+    stopRealtime();
+    clearCachedState();
+    patchState({
+      authStatus: 'unauthenticated',
+      currentUser: null,
+      needsProfileHint: null,
+    });
+    return;
+  }
+
+  const user = session.user;
+  const { data: profileDto } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileDto && profileDto.family_id) {
+    applyAuthenticatedProfile(profileDto);
+    await refreshAllAuthenticatedData();
+    startRealtime();
+    return;
+  }
+
+  // Try automatic bootstrap from signup metadata if present
+  const meta = user.user_metadata || {};
+  const metaName = meta.full_name || meta.name || '';
+  const metaLocation = meta.manual_location || '';
+  const metaBirthDate = meta.baby_birth_date || '';
+  const metaInvite = meta.pending_invite_code || '';
+  const metaAvatar = meta.avatar_url || meta.picture || null;
+
+  let parsedBabies = [];
+  if (meta.babies_json) {
+    try {
+      parsedBabies = JSON.parse(meta.babies_json);
+    } catch {
+      parsedBabies = [];
+    }
+  }
+
+  if (!profileDto && metaName && (metaInvite || (metaLocation && metaBirthDate))) {
+    const normalizedBabies = normalizeFamilyBabies(parsedBabies, metaBirthDate || null);
+    const effectiveBirth = resolveEffectiveBabyBirthDate(normalizedBabies, metaBirthDate);
+    const { data: bootstrapped, error } = await supabase.rpc('bootstrap_user_profile_and_family_v2', {
+      p_full_name: metaName,
+      p_email: user.email || '',
+      p_manual_location: metaLocation || 'Hogar compartido',
+      p_baby_birth_date: effectiveBirth,
+      p_avatar_url: metaAvatar,
+      p_invite_code: metaInvite || null,
+      p_babies: normalizedBabies.length ? normalizedBabies : null,
+    });
+    const row = unwrapSingle(bootstrapped);
+    if (!error && row?.family_id) {
+      applyAuthenticatedProfile(row);
+      await refreshAllAuthenticatedData();
+      startRealtime();
+      return;
+    }
+  }
+
+  patchState({
+    authStatus: 'needs_profile',
+    currentUser: null,
+    needsProfileHint: {
+      userId: user.id,
+      email: profileDto?.email || user.email || '',
+      suggestedName: profileDto?.full_name || metaName || '',
+      avatarUrl: profileDto?.avatar_url || metaAvatar,
+    },
+  });
+}
+
+function applyAuthenticatedProfile(dto) {
+  patchState({
+    authStatus: 'authenticated',
+    needsProfileHint: null,
+    errorBanner: null,
+    currentUser: {
+      ...dto,
+    },
+  });
+}
+
+function clearCachedState() {
+  patchState({
+    posts: [],
+    donations: [],
+    donationRequests: [],
+    threads: [],
+    conversations: [],
+    messagesByRoom: {},
+    activeRoomId: null,
+    myFamily: null,
+    householdMembers: [],
+    sentInvitations: [],
+    pendingInvitesForMe: [],
+    friendFamilies: [],
+    familySearchResults: [],
+    selectedFamilyProfile: null,
+    notifications: [],
+    profileActivityTab: null,
+    modal: null,
+  });
+}
+
+export async function refreshAllAuthenticatedData() {
+  await Promise.allSettled([
+    refreshFamilySocial(),
+    refreshPosts(),
+    refreshDonations(),
+    refreshForums(),
+    refreshConversations(),
+    refreshNotifications(),
+  ]);
+}
+
+export async function signInWithEmail(email, password) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) throw new Error('El correo electrónico no tiene un formato válido.');
+  if (!password) throw new Error('Por favor ingresa tu contraseña.');
+
+  const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+  if (error) {
+    if (String(error.message).toLowerCase().includes('email not confirmed')) {
+      patchState({
+        authStatus: 'pending_otp',
+        pendingOtpEmail: cleanEmail,
+        pendingOtpPassword: password,
+      });
+      throw new Error('Tu correo aún no ha sido confirmado. Ingresa el código enviado a tu correo.');
+    }
+    throw new Error(toFriendlySpanishError(error, 'No se pudo iniciar sesión.'));
+  }
+  await handleSessionChange(data.session);
+}
+
+export async function signUpWithEmail({ fullName, email, password, manualLocation, babies, inviteCode }) {
+  const cleanName = String(fullName || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanLocation = String(manualLocation || '').trim();
+  const cleanInvite = normalizeInviteCode(inviteCode || '');
+
+  if (cleanName.length < 2) throw new Error('Ingresa tu nombre completo válido.');
+  if (!isValidEmail(cleanEmail)) throw new Error('El correo electrónico no tiene un formato válido.');
+  if (String(password || '').length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
+
+  const normalizedBabies = normalizeFamilyBabies(babies);
+  if (!cleanInvite) {
+    if (!isValidCity(cleanLocation)) throw new Error('Selecciona una ciudad real de la lista desplegable.');
+    if (!normalizedBabies.length) throw new Error('Selecciona la fecha de nacimiento de tu bebé.');
+  }
+
+  const fallbackDate = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10);
+  const effectiveBirthDate = resolveEffectiveBabyBirthDate(normalizedBabies, fallbackDate);
+  const finalBabies = normalizedBabies.length
+    ? normalizedBabies
+    : [{ id: 'baby-1', name: 'Mi bebé', birth_date: effectiveBirthDate }];
+
+  const { data, error } = await supabase.auth.signUp({
+    email: cleanEmail,
+    password,
+    options: {
+      data: {
+        full_name: cleanName,
+        manual_location: cleanLocation || 'Hogar compartido',
+        baby_birth_date: effectiveBirthDate,
+        babies_json: JSON.stringify(finalBabies),
+        ...(cleanInvite ? { pending_invite_code: cleanInvite } : {}),
+      },
+    },
+  });
+
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo crear la cuenta.'));
+
+  if (data.session) {
+    await handleSessionChange(data.session);
+  } else {
+    patchState({
+      authStatus: 'pending_otp',
+      pendingOtpEmail: cleanEmail,
+      pendingOtpPassword: password,
+    });
+  }
+}
+
+export async function verifySignupOtp(email, token) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanCode = String(token || '').trim();
+  if (cleanCode.length < 6) throw new Error('Ingresa el código de 6 dígitos enviado a tu correo.');
+  const { data, error } = await supabase.auth.verifyOtp({
+    email: cleanEmail,
+    token: cleanCode,
+    type: 'signup',
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'Código de verificación inválido.'));
+  await handleSessionChange(data.session);
+}
+
+export async function resendSignupOtp(email) {
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email: String(email || '').trim().toLowerCase(),
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo reenviar el correo.'));
+}
+
+export async function signInWithGoogle() {
+  const redirectTo = window.location.href.split('#')[0].split('?')[0];
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo },
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo iniciar sesión con Google.'));
+}
+
+export async function sendPasswordReset(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) throw new Error('Ingresa un correo electrónico con formato válido.');
+  const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo enviar el correo de recuperación.'));
+}
+
+export async function verifyRecoveryOtpAndSetPassword(email, code, newPassword) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (String(code || '').trim().length < 6) throw new Error('Ingresa el código de 6 dígitos recibido en tu correo.');
+  if (String(newPassword || '').length < 6) throw new Error('La nueva contraseña debe tener al menos 6 caracteres.');
+
+  const { error: otpError } = await supabase.auth.verifyOtp({
+    email: cleanEmail,
+    token: String(code).trim(),
+    type: 'recovery',
+  });
+  if (otpError) throw new Error(toFriendlySpanishError(otpError, 'Código de recuperación inválido.'));
+
+  const { error: updError } = await supabase.auth.updateUser({ password: newPassword });
+  if (updError) throw new Error(toFriendlySpanishError(updError, 'No se pudo actualizar la contraseña.'));
+
+  const { data } = await supabase.auth.getSession();
+  await handleSessionChange(data.session);
+}
+
+export async function completeUserProfile({ fullName, manualLocation, babies, inviteCode }) {
+  const { data: userData } = await supabase.auth.getUser();
+  const user = userData?.user;
+  if (!user) throw new Error('Sesión expirada. Vuelve a iniciar sesión.');
+
+  const cleanName = String(fullName || '').trim();
+  const cleanLocation = String(manualLocation || '').trim();
+  const cleanInvite = normalizeInviteCode(inviteCode || '');
+  if (cleanName.length < 2) throw new Error('Ingresa tu nombre completo.');
+
+  const normalizedBabies = normalizeFamilyBabies(babies);
+  if (!cleanInvite) {
+    if (!isValidCity(cleanLocation)) throw new Error('Selecciona una ciudad real de la lista desplegable.');
+    if (!normalizedBabies.length) throw new Error('Registra al menos un bebé con su fecha de nacimiento.');
+  }
+
+  const fallbackDate = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10);
+  const effectiveBirthDate = resolveEffectiveBabyBirthDate(normalizedBabies, fallbackDate);
+  const finalBabies = normalizedBabies.length
+    ? normalizedBabies
+    : [{ id: 'baby-1', name: 'Mi bebé', birth_date: effectiveBirthDate }];
+
+  const hint = state.needsProfileHint;
+  const { data, error } = await supabase.rpc('bootstrap_user_profile_and_family_v2', {
+    p_full_name: cleanName,
+    p_email: hint?.email || user.email || '',
+    p_manual_location: cleanLocation || 'Hogar compartido',
+    p_baby_birth_date: effectiveBirthDate,
+    p_avatar_url: hint?.avatarUrl || null,
+    p_invite_code: cleanInvite || null,
+    p_babies: finalBabies,
+  });
+
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo guardar tu perfil.'));
+  const profile = unwrapSingle(data);
+  if (!profile) throw new Error('No se recibió el perfil desde el servidor.');
+  applyAuthenticatedProfile(profile);
+  await refreshAllAuthenticatedData();
+  startRealtime();
+}
+
+export async function updateFamilyAndProfile({ fullName, familyName, manualLocation, babies }) {
+  const cleanName = String(fullName || '').trim();
+  const cleanLocation = String(manualLocation || '').trim();
+  if (!cleanName) throw new Error('El nombre no puede estar vacío.');
+  if (!isValidCity(cleanLocation)) throw new Error('Selecciona una ciudad válida de la lista desplegable.');
+
+  const normalizedBabies = normalizeFamilyBabies(babies);
+  if (!normalizedBabies.length) throw new Error('Debes mantener al menos un bebé registrado.');
+  const effectiveBirthDate = resolveEffectiveBabyBirthDate(normalizedBabies);
+
+  const { data, error } = await supabase.rpc('update_family_and_profile_v2', {
+    p_full_name: cleanName,
+    p_family_name: String(familyName || '').trim(),
+    p_manual_location: cleanLocation,
+    p_baby_birth_date: effectiveBirthDate,
+    p_babies: normalizedBabies,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo actualizar el perfil.'));
+  const updated = unwrapSingle(data);
+  if (updated) {
+    applyAuthenticatedProfile(updated);
+    await refreshFamilySocial();
+  }
+}
+
+export async function leaveCurrentFamily() {
+  const { data, error } = await supabase.rpc('leave_current_family');
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo salir de la familia.'));
+  const dto = unwrapSingle(data);
+  const { data: userData } = await supabase.auth.getUser();
+  stopRealtime();
+  clearCachedState();
+  patchState({
+    authStatus: 'needs_profile',
+    currentUser: null,
+    needsProfileHint: {
+      userId: userData?.user?.id || dto?.id || '',
+      email: dto?.email || userData?.user?.email || '',
+      suggestedName: dto?.full_name || '',
+      avatarUrl: dto?.avatar_url || null,
+    },
+  });
+}
+
+export async function signOut() {
+  stopRealtime();
+  await supabase.auth.signOut();
+  clearCachedState();
+  patchState({
+    authStatus: 'unauthenticated',
+    authMode: 'landing',
+    currentUser: null,
+    needsProfileHint: null,
+  });
+}
+
+// ==================== COMMUNITY ====================
+export async function refreshPosts() {
+  const userId = state.currentUser?.id;
+  if (!userId) return;
+
+  const [postsRes, commentsRes, postLikesRes, commentLikesRes] = await Promise.all([
+    supabase.from('community_posts').select('*').order('created_at', { ascending: false }),
+    supabase.from('community_comments').select('*').order('created_at', { ascending: true }),
+    supabase.from('community_post_likes').select('*').eq('user_id', userId),
+    supabase.from('community_comment_likes').select('*').eq('user_id', userId),
+  ]);
+
+  if (postsRes.error) throw new Error(toFriendlySpanishError(postsRes.error, 'No se pudo cargar el muro.'));
+
+  const likedPosts = new Set((postLikesRes.data || []).map((l) => l.post_id));
+  const likedComments = new Set((commentLikesRes.data || []).map((l) => l.comment_id));
+  const commentsByPost = new Map();
+
+  for (const c of commentsRes.data || []) {
+    const arr = commentsByPost.get(c.post_id) || [];
+    arr.push({
+      ...c,
+      displayAuthorName: extractDisplayAuthorName(c.author_name),
+      relativeTime: formatRelativeTime(c.created_at),
+      isLikedByMe: likedComments.has(c.id),
+    });
+    commentsByPost.set(c.post_id, arr);
+  }
+
+  const posts = (postsRes.data || []).map((p) => {
+    const comments = commentsByPost.get(p.id) || [];
+    return {
+      ...p,
+      displayAuthorName: extractDisplayAuthorName(p.author_name),
+      resolvedLocation: p.manual_location || extractLocationFromAuthorName(p.author_name),
+      relativeTime: formatRelativeTime(p.created_at),
+      isLikedByMe: likedPosts.has(p.id),
+      comments,
+      comments_count: Math.max(p.comments_count || 0, comments.length),
+    };
+  });
+
+  patchState({ posts });
+}
+
+export async function publishPost(content, audience = 'PUBLIC') {
+  const user = state.currentUser;
+  const trimmed = String(content || '').trim();
+  if (!user || !trimmed) throw new Error('Escribe un mensaje antes de publicar.');
+
+  const { error } = await supabase.from('community_posts').insert({
+    author_id: user.id,
+    author_name: user.full_name,
+    author_avatar_url: user.avatar_url || null,
+    family_id: user.family_id || null,
+    audience,
+    manual_location: user.manual_location || '',
+    content: trimmed,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo publicar tu mensaje.'));
+  await refreshPosts();
+}
+
+export async function updatePost(postId, newContent, newAudience) {
+  const trimmed = String(newContent || '').trim();
+  if (!trimmed) throw new Error('Escribe un mensaje válido antes de guardar.');
+
+  const { error } = await supabase
+    .from('community_posts')
+    .update({
+      content: trimmed,
+      audience: newAudience,
+      edited_at: new Date().toISOString(),
+    })
+    .eq('id', postId);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo actualizar la publicación.'));
+  await refreshPosts();
+}
+
+export async function deletePost(postId) {
+  const { error } = await supabase.from('community_posts').delete().eq('id', postId);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar la publicación.'));
+  patchState({ posts: state.posts.filter((p) => p.id !== postId) });
+}
+
+export async function togglePostLike(postId) {
+  const user = state.currentUser;
+  if (!user) return;
+  const target = state.posts.find((p) => p.id === postId);
+  if (!target) return;
+  const willLike = !target.isLikedByMe;
+
+  patchState({
+    posts: state.posts.map((p) =>
+      p.id === postId
+        ? { ...p, isLikedByMe: willLike, likes_count: Math.max(0, (p.likes_count || 0) + (willLike ? 1 : -1)) }
+        : p
+    ),
+  });
+
+  if (willLike) {
+    const { error } = await supabase.from('community_post_likes').insert({ post_id: postId, user_id: user.id });
+    if (error) await refreshPosts();
+  } else {
+    const { error } = await supabase
+      .from('community_post_likes')
+      .delete()
+      .eq('post_id', postId)
+      .eq('user_id', user.id);
+    if (error) await refreshPosts();
+  }
+}
+
+export async function addComment(postId, content) {
+  const user = state.currentUser;
+  const trimmed = String(content || '').trim();
+  if (!user || !trimmed) return;
+  const { error } = await supabase.from('community_comments').insert({
+    post_id: postId,
+    author_id: user.id,
+    author_name: user.full_name,
+    content: trimmed,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo enviar el comentario.'));
+  await refreshPosts();
+}
+
+export async function toggleCommentLike(postId, commentId) {
+  const user = state.currentUser;
+  if (!user) return;
+  const post = state.posts.find((p) => p.id === postId);
+  const comment = post?.comments?.find((c) => c.id === commentId);
+  if (!comment) return;
+  const willLike = !comment.isLikedByMe;
+
+  patchState({
+    posts: state.posts.map((p) =>
+      p.id === postId
+        ? {
+            ...p,
+            comments: p.comments.map((c) =>
+              c.id === commentId
+                ? { ...c, isLikedByMe: willLike, likes_count: Math.max(0, (c.likes_count || 0) + (willLike ? 1 : -1)) }
+                : c
+            ),
+          }
+        : p
+    ),
+  });
+
+  if (willLike) {
+    const { error } = await supabase
+      .from('community_comment_likes')
+      .insert({ comment_id: commentId, user_id: user.id });
+    if (error) await refreshPosts();
+  } else {
+    const { error } = await supabase
+      .from('community_comment_likes')
+      .delete()
+      .eq('comment_id', commentId)
+      .eq('user_id', user.id);
+    if (error) await refreshPosts();
+  }
+}
+
+export async function deleteComment(postId, commentId) {
+  const user = state.currentUser;
+  if (!user) return;
+  const { error } = await supabase
+    .from('community_comments')
+    .delete()
+    .eq('id', commentId)
+    .eq('author_id', user.id);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar el comentario.'));
+  await refreshPosts();
+}
+
+// ==================== DONATIONS ====================
+async function uploadImageToDonationsBucket(userId, file, prefix = '') {
+  if (!file) return null;
+  const { blob, extension, contentType } = await compressImageFile(file);
+  const filename = `${prefix}${crypto.randomUUID()}.${extension}`;
+  const path = `${userId}/${filename}`;
+  const { error } = await supabase.storage.from('donations-images').upload(path, blob, {
+    contentType,
+    cacheControl: '31536000',
+    upsert: true,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo subir la fotografía.'));
+  const { data } = supabase.storage.from('donations-images').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+export async function refreshDonations() {
+  const [donRes, reqRes] = await Promise.all([
+    supabase.from('donations').select('*').order('created_at', { ascending: false }),
+    supabase.from('donation_requests').select('*').order('created_at', { ascending: false }),
+  ]);
+  if (donRes.error) throw new Error(toFriendlySpanishError(donRes.error, 'No se pudieron cargar las donaciones.'));
+
+  patchState({
+    donations: (donRes.data || []).map((d) => ({ ...d, relativeTime: formatRelativeTime(d.created_at) })),
+    donationRequests: (reqRes.data || []).map((r) => ({ ...r, relativeTime: formatRelativeTime(r.created_at) })),
+  });
+}
+
+export async function publishDonation({ title, description, category, quantity, imageFile }) {
+  const user = state.currentUser;
+  if (!user) throw new Error('Debes iniciar sesión.');
+  if (!String(title || '').trim()) throw new Error('Escribe un título para la donación.');
+  if (!String(description || '').trim()) throw new Error('Describe brevemente el estado del artículo.');
+
+  const imageUrl = await uploadImageToDonationsBucket(user.id, imageFile, 'donation_');
+  const safeQty = Math.min(99, Math.max(1, Number(quantity) || 1));
+
+  const { error } = await supabase.from('donations').insert({
+    donor_id: user.id,
+    donor_name: user.full_name,
+    family_id: user.family_id || null,
+    title: title.trim(),
+    description: description.trim(),
+    category,
+    image_url: imageUrl,
+    manual_location: user.manual_location || '',
+    status: 'AVAILABLE',
+    quantity: safeQty,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo publicar la donación.'));
+  await refreshDonations();
+}
+
+export async function requestDonation(donation) {
+  const user = state.currentUser;
+  if (!user) throw new Error('Inicia sesión primero.');
+  if (!canRequestDonations(user.baby_birth_date)) {
+    throw new Error(
+      'Modo Histórico activo (bebé ≥ 36 meses): Ya no puedes solicitar donaciones, pero puedes seguir donando artículos.'
+    );
+  }
+  const belongsToHouse = donation.donor_id === user.id || (user.family_id && donation.family_id === user.family_id);
+  if (belongsToHouse) throw new Error('No puedes solicitar una donación publicada por tu propio hogar.');
+
+  const payload = {
+    donation_id: donation.id,
+    requester_id: user.id,
+    requester_name: user.full_name,
+    requester_family_id: user.family_id || null,
+    status: 'PENDING',
+    message: 'Solicitud enviada desde Wawitapp Web',
+  };
+
+  const { error } = await supabase.from('donation_requests').insert(payload);
+  if (error) {
+    if (String(error.message).includes('23505') || String(error.message).toLowerCase().includes('duplicate')) {
+      await supabase.from('donation_requests').delete().eq('donation_id', donation.id).eq('requester_id', user.id);
+      const { error: retryErr } = await supabase.from('donation_requests').insert(payload);
+      if (retryErr) throw new Error(toFriendlySpanishError(retryErr, 'No se pudo registrar tu solicitud.'));
+    } else {
+      throw new Error(toFriendlySpanishError(error, 'No se pudo registrar tu solicitud.'));
+    }
+  }
+  await refreshDonations();
+}
+
+export async function acceptDonationRequest(donationId, requesterId = null, requestId = null) {
+  const params = { p_donation_id: donationId };
+  if (requesterId) params.p_requester_id = requesterId;
+  if (requestId) params.p_request_id = requestId;
+  const { error } = await supabase.rpc('accept_donation_request', params);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo aceptar la solicitud.'));
+  await Promise.all([refreshDonations(), refreshConversations()]);
+}
+
+export async function republishDonation(donationId, quantity = 1) {
+  const { error } = await supabase.rpc('republish_donation', {
+    p_donation_id: donationId,
+    p_quantity: Math.min(99, Math.max(1, Number(quantity) || 1)),
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo volver a publicar el artículo.'));
+  await refreshDonations();
+}
+
+export async function deleteDonation(donation) {
+  const { error } = await supabase.from('donations').delete().eq('id', donation.id);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar la donación.'));
+  patchState({ donations: state.donations.filter((d) => d.id !== donation.id) });
+}
+
+// ==================== FORUMS ====================
+export async function refreshForums() {
+  const userId = state.currentUser?.id;
+  const [threadsRes, repliesRes, threadUpvotesRes, replyUpvotesRes, pinnedRes] = await Promise.all([
+    supabase.from('forum_threads').select('*').order('created_at', { ascending: false }),
+    supabase.from('forum_replies').select('*').order('created_at', { ascending: true }),
+    userId ? supabase.from('forum_thread_upvotes').select('*').eq('user_id', userId) : { data: [] },
+    userId ? supabase.from('forum_reply_upvotes').select('*').eq('user_id', userId) : { data: [] },
+    userId ? supabase.from('pinned_recipes').select('*') : { data: [] },
+  ]);
+
+  if (threadsRes.error) throw new Error(toFriendlySpanishError(threadsRes.error, 'No se pudieron cargar los foros.'));
+
+  const upvotedThreads = new Set((threadUpvotesRes.data || []).map((u) => u.thread_id));
+  const upvotedReplies = new Set((replyUpvotesRes.data || []).map((u) => u.reply_id));
+  const pinnedIds = new Set((pinnedRes.data || []).map((p) => p.thread_id));
+  const repliesByThread = new Map();
+
+  for (const r of repliesRes.data || []) {
+    const arr = repliesByThread.get(r.thread_id) || [];
+    arr.push({
+      ...r,
+      relativeTime: formatRelativeTime(r.created_at),
+      isUpvotedByMe: upvotedReplies.has(r.id),
+    });
+    repliesByThread.set(r.thread_id, arr);
+  }
+
+  const threads = (threadsRes.data || []).map((t) => {
+    const replies = repliesByThread.get(t.id) || [];
+    return {
+      ...t,
+      relativeTime: formatRelativeTime(t.created_at),
+      isPinnedToProfile: pinnedIds.has(t.id),
+      isUpvotedByMe: upvotedThreads.has(t.id),
+      isRecipeThread: Boolean(t.is_recipe) || t.category_id === 'RECETAS',
+      replies,
+      replies_count: Math.max(t.replies_count || 0, replies.length),
+    };
+  });
+
+  patchState({ threads });
+}
+
+export async function createForumThread({ categoryId, title, body, imageFile }) {
+  const user = state.currentUser;
+  if (!user) return;
+  if (!String(title || '').trim()) throw new Error('Escribe un título para publicar el hilo.');
+  if (!String(body || '').trim()) throw new Error('Escribe el contenido del tema.');
+
+  const imageUrl = await uploadImageToDonationsBucket(user.id, imageFile, 'forum_');
+  const { error } = await supabase.from('forum_threads').insert({
+    category_id: categoryId,
+    author_id: user.id,
+    author_name: user.full_name,
+    title: title.trim(),
+    body: body.trim(),
+    is_recipe: categoryId === 'RECETAS',
+    image_url: imageUrl,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo crear el hilo.'));
+  await refreshForums();
+}
+
+export async function toggleThreadUpvote(threadId) {
+  const user = state.currentUser;
+  if (!user) return;
+  const target = state.threads.find((t) => t.id === threadId);
+  if (!target) return;
+  const willUpvote = !target.isUpvotedByMe;
+
+  patchState({
+    threads: state.threads.map((t) =>
+      t.id === threadId
+        ? { ...t, isUpvotedByMe: willUpvote, upvotes_count: Math.max(0, (t.upvotes_count || 0) + (willUpvote ? 1 : -1)) }
+        : t
+    ),
+  });
+
+  if (willUpvote) {
+    const { error } = await supabase.from('forum_thread_upvotes').insert({ thread_id: threadId, user_id: user.id });
+    if (error) await refreshForums();
+  } else {
+    const { error } = await supabase
+      .from('forum_thread_upvotes')
+      .delete()
+      .eq('thread_id', threadId)
+      .eq('user_id', user.id);
+    if (error) await refreshForums();
+  }
+}
+
+export async function togglePinThread(threadId) {
+  const user = state.currentUser;
+  if (!user) return;
+  const target = state.threads.find((t) => t.id === threadId);
+  if (!target) return;
+  const willPin = !target.isPinnedToProfile;
+
+  patchState({
+    threads: state.threads.map((t) => (t.id === threadId ? { ...t, isPinnedToProfile: willPin } : t)),
+  });
+
+  if (willPin) {
+    const { error } = await supabase.from('pinned_recipes').insert({
+      user_id: user.id,
+      thread_id: threadId,
+      family_id: user.family_id || null,
+    });
+    if (error) await refreshForums();
+  } else {
+    let q = supabase.from('pinned_recipes').delete().eq('thread_id', threadId);
+    q = user.family_id ? q.eq('family_id', user.family_id) : q.eq('user_id', user.id);
+    const { error } = await q;
+    if (error) await refreshForums();
+  }
+}
+
+export async function addForumReply(threadId, content) {
+  const user = state.currentUser;
+  const trimmed = String(content || '').trim();
+  if (!user || !trimmed) return;
+  const { error } = await supabase.from('forum_replies').insert({
+    thread_id: threadId,
+    author_id: user.id,
+    author_name: user.full_name,
+    content: trimmed,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo enviar tu respuesta.'));
+  await refreshForums();
+}
+
+export async function toggleForumReplyUpvote(threadId, replyId) {
+  const user = state.currentUser;
+  if (!user) return;
+  const thread = state.threads.find((t) => t.id === threadId);
+  const reply = thread?.replies?.find((r) => r.id === replyId);
+  if (!reply) return;
+  const willUpvote = !reply.isUpvotedByMe;
+
+  patchState({
+    threads: state.threads.map((t) =>
+      t.id === threadId
+        ? {
+            ...t,
+            replies: t.replies.map((r) =>
+              r.id === replyId
+                ? { ...r, isUpvotedByMe: willUpvote, upvotes_count: Math.max(0, (r.upvotes_count || 0) + (willUpvote ? 1 : -1)) }
+                : r
+            ),
+          }
+        : t
+    ),
+  });
+
+  if (willUpvote) {
+    const { error } = await supabase.from('forum_reply_upvotes').insert({ reply_id: replyId, user_id: user.id });
+    if (error) await refreshForums();
+  } else {
+    const { error } = await supabase
+      .from('forum_reply_upvotes')
+      .delete()
+      .eq('reply_id', replyId)
+      .eq('user_id', user.id);
+    if (error) await refreshForums();
+  }
+}
+
+export async function deleteForumThread(threadId) {
+  const user = state.currentUser;
+  if (!user) return;
+  const { error } = await supabase.from('forum_threads').delete().eq('id', threadId).eq('author_id', user.id);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar el tema.'));
+  patchState({ threads: state.threads.filter((t) => t.id !== threadId) });
+}
+
+export async function deleteForumReply(replyId) {
+  const user = state.currentUser;
+  if (!user) return;
+  const { error } = await supabase.from('forum_replies').delete().eq('id', replyId).eq('author_id', user.id);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar la respuesta.'));
+  await refreshForums();
+}
+
+// ==================== CHAT ====================
+function mapConversation(dto, user) {
+  const isMySideDonor = (user.family_id && dto.donor_family_id === user.family_id) || dto.donor_id === user.id;
+  return {
+    ...dto,
+    contactName: isMySideDonor ? dto.requester_name : dto.donor_name,
+    otherFamilyId: isMySideDonor ? dto.requester_family_id : dto.donor_family_id,
+    isFriendFamilyChat: dto.room_type === 'FAMILY_CHAT',
+    formattedTime: formatChatTime(dto.updated_at),
+  };
+}
+
+export async function refreshConversations() {
+  const user = state.currentUser;
+  if (!user) return;
+  const { data, error } = await supabase.from('chat_rooms').select('*').order('updated_at', { ascending: false });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudieron cargar tus mensajes.'));
+  patchState({ conversations: (data || []).map((dto) => mapConversation(dto, user)) });
+}
+
+export async function loadRoomMessages(roomId) {
+  const user = state.currentUser;
+  if (!user || !roomId) return;
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudieron cargar los mensajes.'));
+
+  const mapped = (data || []).map((m) => ({
+    ...m,
+    isSentByMe: m.sender_id === user.id,
+    formattedTime: formatChatTime(m.created_at),
+  }));
+  patchState({
+    messagesByRoom: {
+      ...state.messagesByRoom,
+      [roomId]: mapped,
+    },
+  });
+}
+
+export async function sendChatMessage(roomId, content) {
+  const user = state.currentUser;
+  const trimmed = String(content || '').trim();
+  if (!user || !roomId || !trimmed) return;
+
+  const { error } = await supabase.from('chat_messages').insert({
+    room_id: roomId,
+    sender_id: user.id,
+    sender_name: user.full_name,
+    content: trimmed,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo enviar el mensaje.'));
+
+  await supabase
+    .from('chat_rooms')
+    .update({ last_message: trimmed, updated_at: new Date().toISOString() })
+    .eq('id', roomId);
+
+  await Promise.all([loadRoomMessages(roomId), refreshConversations()]);
+}
+
+export async function deleteChatMessage(message) {
+  const user = state.currentUser;
+  if (!user) return;
+  if (message.sender_id === user.id) {
+    const { error } = await supabase.from('chat_messages').delete().eq('id', message.id).eq('sender_id', user.id);
+    if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar el mensaje.'));
+  } else {
+    const { error } = await supabase.from('chat_message_deletions').insert({
+      message_id: message.id,
+      user_id: user.id,
+    });
+    if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo ocultar el mensaje.'));
+  }
+  await Promise.all([loadRoomMessages(message.room_id), refreshConversations()]);
+}
+
+export async function hideChatRoom(roomId) {
+  const { error } = await supabase.rpc('hide_chat_room_for_me', { p_room_id: roomId });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar el chat.'));
+  patchState({
+    conversations: state.conversations.filter((c) => c.id !== roomId),
+    activeRoomId: state.activeRoomId === roomId ? null : state.activeRoomId,
+    lastHiddenRoom: roomId,
+  });
+}
+
+export async function restoreChatRoom(roomId) {
+  const { error } = await supabase.rpc('restore_chat_room_for_me', { p_room_id: roomId });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo restaurar el chat.'));
+  patchState({ lastHiddenRoom: null });
+  await refreshConversations();
+}
+
+export async function openOrCreateDonationChat(donation) {
+  const user = state.currentUser;
+  if (!user) throw new Error('Debes iniciar sesión.');
+  if (!canRequestDonations(user.baby_birth_date)) {
+    throw new Error('Modo Histórico activo (≥ 36 meses): No puedes solicitar donaciones.');
+  }
+  const { data, error } = await supabase.rpc('get_or_create_donation_chat_room', {
+    p_donation_id: donation.id,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo iniciar el chat.'));
+  const room = unwrapSingle(data);
+  if (!room) throw new Error('No se pudo abrir la sala de chat.');
+  await refreshConversations();
+  patchState({ activeTab: 'chat', activeRoomId: room.id, modal: null });
+  await loadRoomMessages(room.id);
+}
+
+export async function openOrCreateFriendChat(friendFamilyId) {
+  const { data, error } = await supabase.rpc('get_or_create_friend_chat_room', {
+    p_friend_family_id: friendFamilyId,
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo abrir el chat de amistad.'));
+  const room = unwrapSingle(data);
+  if (!room) throw new Error('No se pudo abrir la sala de chat.');
+  await refreshConversations();
+  patchState({ activeTab: 'chat', activeRoomId: room.id, modal: null });
+  await loadRoomMessages(room.id);
+}
+
+// ==================== FAMILY & FRIENDS ====================
+export async function refreshFamilySocial() {
+  const user = state.currentUser;
+  if (!user) return;
+  const familyId = user.family_id;
+
+  const calls = [supabase.rpc('get_pending_invitations_for_me')];
+  if (familyId) {
+    calls.push(
+      supabase.from('families').select('*').eq('id', familyId).maybeSingle(),
+      supabase.from('profiles').select('id,full_name,email,avatar_url').eq('family_id', familyId).order('created_at', { ascending: true }),
+      supabase
+        .from('family_invitations')
+        .select('*')
+        .eq('family_id', familyId)
+        .eq('status', 'PENDING')
+        .order('created_at', { ascending: false }),
+      supabase.rpc('get_my_friend_families')
+    );
+  }
+
+  const results = await Promise.all(calls);
+  const pendingInvitesForMe = results[0].data || [];
+  if (familyId) {
+    const familyDto = results[1]?.data || null;
+    const myFamily = familyDto
+      ? {
+          ...familyDto,
+          babies: normalizeFamilyBabies(familyDto.babies, familyDto.baby_birth_date),
+        }
+      : null;
+    const friendFamilies = (results[4]?.data || []).map((f) => ({
+      ...f,
+      displayName: formatFriendshipDisplayName(f.member_names, f.family_name),
+    }));
+    patchState({
+      pendingInvitesForMe,
+      myFamily,
+      householdMembers: results[2]?.data || [],
+      sentInvitations: results[3]?.data || [],
+      friendFamilies,
+    });
+  } else {
+    patchState({ pendingInvitesForMe });
+  }
+}
+
+export async function createFamilyInvitation(invitedEmail) {
+  const cleanEmail = String(invitedEmail || '').trim().toLowerCase() || null;
+  if (cleanEmail && !isValidEmail(cleanEmail)) throw new Error('El correo de tu pareja no tiene un formato válido.');
+  const { error } = await supabase.rpc('create_family_invitation', { p_invited_email: cleanEmail });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo crear la invitación.'));
+  await refreshFamilySocial();
+}
+
+export async function revokeFamilyInvitation(invitationId) {
+  const { error } = await supabase.from('family_invitations').update({ status: 'REVOKED' }).eq('id', invitationId);
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo revocar la invitación.'));
+  await refreshFamilySocial();
+}
+
+export async function acceptFamilyInvitation(inviteCode) {
+  const normalized = normalizeInviteCode(inviteCode);
+  if (!normalized) throw new Error('Ingresa un código de invitación válido.');
+  const { data, error } = await supabase.rpc('accept_family_invitation', { p_invite_code: normalized });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo aceptar la invitación.'));
+  const updated = unwrapSingle(data);
+  if (updated) {
+    applyAuthenticatedProfile(updated);
+    await refreshAllAuthenticatedData();
+    startRealtime();
+  }
+}
+
+export async function searchFamiliesDirectory(query = '') {
+  const { data, error } = await supabase.rpc('search_families', { p_query: String(query || '').trim() });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo buscar familias.'));
+  const mapped = (data || []).map((item) => ({
+    ...item,
+    displayName: formatFriendshipDisplayName(item.member_names, item.family_name),
+  }));
+  patchState({ familySearchResults: mapped });
+  return mapped;
+}
+
+export async function sendFriendRequest(targetFamilyId) {
+  const { error } = await supabase.rpc('send_family_friend_request', { p_target_family_id: targetFamilyId });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo enviar la solicitud.'));
+  await refreshFamilySocial();
+  if (state.familySearchQuery !== null) await searchFamiliesDirectory(state.familySearchQuery);
+  if (state.selectedFamilyProfile?.family_id === targetFamilyId) {
+    await loadFamilyPublicProfile(targetFamilyId);
+  }
+}
+
+export async function respondFriendRequest(friendshipId, accept) {
+  const { error } = await supabase.rpc('respond_family_friend_request', {
+    p_friendship_id: friendshipId,
+    p_accept: Boolean(accept),
+  });
+  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo procesar la respuesta.'));
+  await refreshFamilySocial();
+  await searchFamiliesDirectory(state.familySearchQuery || '');
+  if (state.selectedFamilyProfile?.family_id) {
+    await loadFamilyPublicProfile(state.selectedFamilyProfile.family_id);
+  }
+}
+
+export async function loadFamilyPublicProfile(targetFamilyId) {
+  const userId = state.currentUser?.id;
+  const { data: sumRows, error: sumErr } = await supabase.rpc('get_family_public_summary', {
+    p_target_family_id: targetFamilyId,
+  });
+  if (sumErr) throw new Error(toFriendlySpanishError(sumErr, 'No se pudo cargar el perfil familiar.'));
+  const summary = unwrapSingle(sumRows);
+  if (!summary) throw new Error('No se encontró el perfil de esta familia.');
+
+  const [donRes, postRes] = await Promise.all([
+    supabase.from('donations').select('*').eq('family_id', targetFamilyId).order('created_at', { ascending: false }),
+    supabase.from('community_posts').select('*').eq('family_id', targetFamilyId).order('created_at', { ascending: false }),
+  ]);
+
+  const posts = postRes.data || [];
+  const postIds = posts.map((p) => p.id);
+  let comments = [];
+  let likedPosts = new Set();
+  let likedComments = new Set();
+
+  if (postIds.length) {
+    const [cRes, plRes] = await Promise.all([
+      supabase.from('community_comments').select('*').in('post_id', postIds).order('created_at', { ascending: true }),
+      userId ? supabase.from('community_post_likes').select('*').eq('user_id', userId).in('post_id', postIds) : { data: [] },
+    ]);
+    comments = cRes.data || [];
+    likedPosts = new Set((plRes.data || []).map((l) => l.post_id));
+    const cIds = comments.map((c) => c.id);
+    if (userId && cIds.length) {
+      const clRes = await supabase
+        .from('community_comment_likes')
+        .select('*')
+        .eq('user_id', userId)
+        .in('comment_id', cIds);
+      likedComments = new Set((clRes.data || []).map((l) => l.comment_id));
+    }
+  }
+
+  let pinnedRecipes = [];
+  if (summary.friendship_status === 'ACCEPTED' || state.currentUser?.family_id === targetFamilyId) {
+    const pr = await supabase.rpc('get_friend_family_pinned_recipes', { p_target_family_id: targetFamilyId });
+    pinnedRecipes = pr.data || [];
+  }
+
+  const commentsByPost = new Map();
+  for (const c of comments) {
+    const list = commentsByPost.get(c.post_id) || [];
+    list.push({
+      ...c,
+      displayAuthorName: extractDisplayAuthorName(c.author_name),
+      relativeTime: formatRelativeTime(c.created_at),
+      isLikedByMe: likedComments.has(c.id),
+    });
+    commentsByPost.set(c.post_id, list);
+  }
+
+  const profileDetail = {
+    ...summary,
+    displayName: formatFriendshipDisplayName(summary.member_names, summary.family_name),
+    donations: (donRes.data || [])
+      .filter((d) => d.status === 'AVAILABLE' && (d.quantity || 1) > 0)
+      .map((d) => ({ ...d, relativeTime: formatRelativeTime(d.created_at) })),
+    communityPosts: posts.map((p) => ({
+      ...p,
+      displayAuthorName: extractDisplayAuthorName(p.author_name),
+      resolvedLocation: p.manual_location || extractLocationFromAuthorName(p.author_name),
+      relativeTime: formatRelativeTime(p.created_at),
+      isLikedByMe: likedPosts.has(p.id),
+      comments: commentsByPost.get(p.id) || [],
+    })),
+    pinnedRecipes,
+  };
+
+  patchState({ selectedFamilyProfile: profileDetail });
+  return profileDetail;
+}
+
+// ==================== NOTIFICATIONS ====================
+export async function refreshNotifications() {
+  const userId = state.currentUser?.id;
+  if (!userId) return;
+  const { data } = await supabase
+    .from('user_notifications')
+    .select('*')
+    .eq('recipient_user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  patchState({
+    notifications: (data || []).map((n) => ({ ...n, relativeTime: formatRelativeTime(n.created_at) })),
+  });
+}
+
+export async function markNotificationRead(id) {
+  patchState({
+    notifications: state.notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
+  });
+  await supabase.from('user_notifications').update({ is_read: true }).eq('id', id);
+}
+
+export async function markAllNotificationsRead() {
+  const userId = state.currentUser?.id;
+  if (!userId) return;
+  patchState({ notifications: state.notifications.map((n) => ({ ...n, is_read: true })) });
+  await supabase.from('user_notifications').update({ is_read: true }).eq('recipient_user_id', userId).eq('is_read', false);
+}
+
+export async function clearAllNotifications() {
+  const userId = state.currentUser?.id;
+  if (!userId) return;
+  patchState({ notifications: [] });
+  await supabase.from('user_notifications').delete().eq('recipient_user_id', userId);
+}

@@ -1,0 +1,21 @@
+{
+  "name": "Wawitapp — Comunidad y Donaciones 0 a 3 años",
+  "short_name": "Wawitapp",
+  "description": "Red solidaria y comunidad cercana para madres, padres y apoderados de bebés de 0 a 3 años.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F5F5F7",
+  "theme_color": "#B59AE1",
+  "icons": [
+    {
+      "src": "./assets/wawitapp_isotype.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/wawitapp_isotype.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
