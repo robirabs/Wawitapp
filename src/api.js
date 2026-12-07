@@ -67,12 +67,75 @@ export function startRealtime() {
 }
 
 // ==================== AUTH & PROFILE ====================
+let sessionSyncChain = Promise.resolve();
+
+function cleanOAuthParamsFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    let changed = false;
+    if (
+      url.hash &&
+      (url.hash.includes('access_token=') ||
+        url.hash.includes('refresh_token=') ||
+        url.hash.includes('error='))
+    ) {
+      url.hash = '';
+      changed = true;
+    }
+    if (url.searchParams.has('code') || url.searchParams.has('error') || url.searchParams.has('error_description')) {
+      url.searchParams.delete('code');
+      url.searchParams.delete('error');
+      url.searchParams.delete('error_description');
+      url.searchParams.delete('error_code');
+      changed = true;
+    }
+    if (changed) {
+      window.history.replaceState(null, '', url.pathname + url.search);
+    }
+  } catch {
+    // ignore URL cleanup issues
+  }
+}
+
+function extractOAuthErrorFromUrl() {
+  try {
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const searchParams = new URLSearchParams(window.location.search);
+    return (
+      hashParams.get('error_description') ||
+      searchParams.get('error_description') ||
+      hashParams.get('error') ||
+      searchParams.get('error')
+    );
+  } catch {
+    return null;
+  }
+}
+
+function enqueueSessionChange(session) {
+  sessionSyncChain = sessionSyncChain
+    .catch(() => {})
+    .then(() => handleSessionChange(session));
+  return sessionSyncChain;
+}
+
 export async function initAuth() {
+  const oauthUrlError = extractOAuthErrorFromUrl();
+  if (oauthUrlError) {
+    cleanOAuthParamsFromUrl();
+    patchState({
+      authMode: 'login',
+      errorBanner: toFriendlySpanishError(oauthUrlError, 'No se pudo completar el acceso con Google.'),
+    });
+  }
+
   const { data } = await supabase.auth.getSession();
-  await handleSessionChange(data.session);
+  if (data.session) cleanOAuthParamsFromUrl();
+  await enqueueSessionChange(data.session);
 
   supabase.auth.onAuthStateChange(async (_event, session) => {
-    await handleSessionChange(session);
+    if (session) cleanOAuthParamsFromUrl();
+    await enqueueSessionChange(session);
   });
 }
 
@@ -89,6 +152,10 @@ async function handleSessionChange(session) {
   }
 
   const user = session.user;
+  if (state.authStatus === 'authenticated' && state.currentUser?.id === user.id) {
+    return;
+  }
+
   const { data: profileDto } = await supabase
     .from('profiles')
     .select('*')
@@ -287,7 +354,12 @@ export async function resendSignupOtp(email) {
 }
 
 export async function signInWithGoogle() {
-  const redirectTo = window.location.href.split('#')[0].split('?')[0];
+  if (window.location.protocol === 'file:') {
+    throw new Error(
+      'Google no permite redirecciones desde archivos locales (file://). Abre Wawitapp Web con "Abrir Wawitapp Web local.bat" (http://localhost:3000/) o desde GitHub Pages.'
+    );
+  }
+  const redirectTo = new URL('./', window.location.href).href;
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo },

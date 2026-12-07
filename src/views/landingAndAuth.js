@@ -130,6 +130,13 @@ function renderTermsModal() {
   `;
 }
 
+function renderAuthErrorBanner() {
+  const message = draftForm.authError || state.errorBanner;
+  return message
+    ? `<div class="error-banner"><span class="material-symbols-rounded">error</span><span>${escapeHtml(message)}</span></div>`
+    : '';
+}
+
 function renderAuthCard() {
   const mode = state.authStatus === 'pending_otp'
     ? 'pending_otp'
@@ -144,7 +151,7 @@ function renderAuthCard() {
           <h2 style="margin:0 0 4px;">Confirma tu correo</h2>
           <p class="muted" style="margin:0;">Enviamos un código de 6 dígitos a <strong>${escapeHtml(state.pendingOtpEmail)}</strong>.</p>
         </div>
-        ${draftForm.authError ? `<div class="error-banner"><span class="material-symbols-rounded">error</span><span>${escapeHtml(draftForm.authError)}</span></div>` : ''}
+        ${renderAuthErrorBanner()}
         ${draftForm.authInfo ? `<div class="info-banner"><span class="material-symbols-rounded">info</span><span>${escapeHtml(draftForm.authInfo)}</span></div>` : ''}
         <form id="otp-verify-form" class="stack-md">
           <div class="field-group">
@@ -174,7 +181,7 @@ function renderAuthCard() {
           <h2 style="margin:0 0 4px;">Completa tu hogar y bebés</h2>
           <p class="muted" style="margin:0;">Registra entre 1 y ${MAX_FAMILY_BABIES} bebés o únete a un hogar existente.</p>
         </div>
-        ${draftForm.authError ? `<div class="error-banner"><span class="material-symbols-rounded">error</span><span>${escapeHtml(draftForm.authError)}</span></div>` : ''}
+        ${renderAuthErrorBanner()}
         <form id="complete-profile-form" class="stack-md">
           <div class="field-group">
             <label class="field-label">Tu nombre completo</label>
@@ -220,7 +227,7 @@ function renderAuthCard() {
           <h2 style="margin:0;">Recuperar contraseña</h2>
           <button type="button" class="text-link" id="go-login-btn">Volver</button>
         </div>
-        ${draftForm.authError ? `<div class="error-banner"><span class="material-symbols-rounded">error</span><span>${escapeHtml(draftForm.authError)}</span></div>` : ''}
+        ${renderAuthErrorBanner()}
         ${draftForm.authInfo ? `<div class="info-banner"><span class="material-symbols-rounded">info</span><span>${escapeHtml(draftForm.authInfo)}</span></div>` : ''}
         <form id="forgot-form" class="stack-md">
           <div class="field-group">
@@ -260,7 +267,7 @@ function renderAuthCard() {
           <button type="button" class="text-link" id="go-login-btn">Ya tengo cuenta</button>
         </div>
 
-        ${draftForm.authError ? `<div class="error-banner"><span class="material-symbols-rounded">error</span><span>${escapeHtml(draftForm.authError)}</span></div>` : ''}
+        ${renderAuthErrorBanner()}
 
         <button type="button" class="btn-google" id="google-auth-btn">
           ${googleLogoSvg()}
@@ -332,7 +339,7 @@ function renderAuthCard() {
         <p class="muted" style="margin:0;">Accede a tu comunidad, donaciones, foros y mensajes en línea.</p>
       </div>
 
-      ${draftForm.authError ? `<div class="error-banner"><span class="material-symbols-rounded">error</span><span>${escapeHtml(draftForm.authError)}</span></div>` : ''}
+      ${renderAuthErrorBanner()}
 
       <button type="button" class="btn-google" id="google-auth-btn">
         ${googleLogoSvg()}
@@ -514,7 +521,7 @@ export function bindUnauthenticatedEvents(container) {
   const goMode = (mode) => {
     draftForm.authError = null;
     draftForm.authInfo = null;
-    patchState({ authMode: mode });
+    patchState({ authMode: mode, errorBanner: null });
   };
 
   container.querySelector('#landing-login-btn')?.addEventListener('click', () => goMode('login'));
@@ -537,6 +544,8 @@ export function bindUnauthenticatedEvents(container) {
 
   // Google Auth
   container.querySelector('#google-auth-btn')?.addEventListener('click', async () => {
+    draftForm.authError = null;
+    patchState({ errorBanner: null });
     try {
       await signInWithGoogle();
     } catch (err) {
@@ -552,7 +561,7 @@ export function bindUnauthenticatedEvents(container) {
     draftForm.password = container.querySelector('#login-pass').value;
     draftForm.busy = true;
     draftForm.authError = null;
-    patchState({});
+    patchState({ errorBanner: null });
     try {
       await signInWithEmail(draftForm.email, draftForm.password);
     } catch (err) {
