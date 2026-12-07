@@ -21,3 +21,9 @@ Ejecuta [Abrir Wawitapp Web local.bat](./Abrir%20Wawitapp%20Web%20local.bat) (in
    - `http://localhost:3000/**` (necesario tanto para probar en local como para el login con Google en Android)
    - `http://127.0.0.1:*/**` (opcional si usas otro puerto en local).
    Si cambias **Site URL** a `https://robirabs.github.io/Wawitapp/`, agrega primero `http://localhost:3000/**` arriba para no romper el login con Google de Android.
+
+## Verificación en Google Cloud Console (Branding / Pantalla de consentimiento)
+- **Página principal de la aplicación**: `https://robirabs.github.io/Wawitapp/`
+- **Política de Privacidad**: `https://robirabs.github.io/Wawitapp/privacidad.html`
+- **Condiciones del Servicio**: `https://robirabs.github.io/Wawitapp/condiciones.html`
+- **Dominio autorizado**: `robirabs.github.io`

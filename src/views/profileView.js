@@ -335,9 +335,11 @@ export function renderAboutView() {
         <div class="row"><span class="material-symbols-rounded" style="color:var(--lavender-dark);">location_on</span><span>Conexión real con familias de tu misma ciudad.</span></div>
       </div>
 
-      <div class="row-between card">
+      <div class="row-between card" style="flex-wrap:wrap;gap:12px;">
         <span style="font-weight:700;color:var(--gray);">Desarrollado por Robirabs</span>
-        <div class="row">
+        <div class="row-wrap" style="gap:8px;">
+          <a href="./privacidad.html" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Política de Privacidad</a>
+          <a href="./condiciones.html" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Condiciones del Servicio</a>
           <a href="${GITHUB_REPO_URL}" target="_blank" rel="noopener" class="btn btn-soft btn-sm">GitHub</a>
           <a href="${APK_LATEST_URL}" target="_blank" rel="noopener" class="btn btn-deep btn-sm">Descargar APK</a>
         </div>

@@ -82,8 +82,15 @@ function cleanOAuthParamsFromUrl() {
       url.hash = '';
       changed = true;
     }
-    if (url.searchParams.has('code') || url.searchParams.has('error') || url.searchParams.has('error_description')) {
+    if (
+      url.searchParams.has('code') ||
+      url.searchParams.has('state') ||
+      url.searchParams.has('error') ||
+      url.searchParams.has('error_description') ||
+      url.searchParams.has('error_code')
+    ) {
       url.searchParams.delete('code');
+      url.searchParams.delete('state');
       url.searchParams.delete('error');
       url.searchParams.delete('error_description');
       url.searchParams.delete('error_code');
@@ -104,6 +111,8 @@ function extractOAuthErrorFromUrl() {
     return (
       hashParams.get('error_description') ||
       searchParams.get('error_description') ||
+      hashParams.get('error_code') ||
+      searchParams.get('error_code') ||
       hashParams.get('error') ||
       searchParams.get('error')
     );
@@ -362,7 +371,10 @@ export async function signInWithGoogle() {
   const redirectTo = new URL('./', window.location.href).href;
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo },
+    options: {
+      redirectTo,
+      queryParams: { prompt: 'select_account' },
+    },
   });
   if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo iniciar sesión con Google.'));
 }

@@ -437,6 +437,12 @@ export function toFriendlySpanishError(error, fallback = 'Ocurrió un error ines
     return 'No pudimos conectar con el servidor. Verifica tu conexión a internet.';
   }
   if (lower.includes('jwt expired')) return 'Tu sesión expiró. Vuelve a iniciar sesión.';
+  if (lower.includes('oauth state not found') || lower.includes('bad_oauth_state')) {
+    return 'La sesión de autorización con Google expiró o ya fue utilizada. Vuelve a pulsar «Continuar con Google».';
+  }
+  if (lower.includes('access_denied') || lower.includes('user cancelled') || lower.includes('user denied')) {
+    return 'Cancelaste el inicio de sesión con Google.';
+  }
   if (lower.includes('invalid token') || lower.includes('otp')) {
     return 'El código de verificación es inválido o ha expirado.';
   }

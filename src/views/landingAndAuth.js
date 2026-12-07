@@ -121,6 +121,9 @@ function renderTermsModal() {
         <div class="card-lavender" style="padding:12px;border-radius:14px;margin-top:12px;font-size:0.85rem;font-weight:600;">
           ¿Estás de acuerdo en aceptar y cumplir las normativas de la comunidad y uso correcto de Wawitapp?
         </div>
+        <p class="tiny" style="margin:10px 0 0;text-align:center;">
+          Consulta también nuestra <a href="./privacidad.html" target="_blank" rel="noopener" class="text-link">Política de Privacidad</a> y las <a href="./condiciones.html" target="_blank" rel="noopener" class="text-link">Condiciones del Servicio</a>.
+        </p>
         <div class="row-between" style="margin-top:16px;justify-content:flex-end;">
           <button type="button" class="btn btn-text-danger" id="decline-terms-btn">No acepto</button>
           <button type="button" class="btn btn-deep" id="accept-terms-btn">Sí, acepto</button>
@@ -325,6 +328,9 @@ function renderAuthCard() {
           <button type="submit" class="btn btn-deep" style="width:100%;" ${draftForm.busy ? 'disabled' : ''}>
             ${draftForm.busy ? 'Creando cuenta...' : 'Crear cuenta y entrar'}
           </button>
+          <p class="tiny" style="margin:0;text-align:center;line-height:1.5;">
+            Al registrarte aceptas nuestra <a href="./privacidad.html" class="text-link">Política de Privacidad</a> y las <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>.
+          </p>
         </form>
       </div>
       ${renderTermsModal()}
@@ -367,6 +373,9 @@ function renderAuthCard() {
           ${draftForm.busy ? 'Ingresando...' : 'Entrar a Wawitapp'}
         </button>
       </form>
+      <p class="tiny" style="margin:0;text-align:center;line-height:1.5;">
+        Al continuar aceptas nuestra <a href="./privacidad.html" class="text-link">Política de Privacidad</a> y las <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>.
+      </p>
     </div>
   `;
 }
@@ -393,6 +402,7 @@ export function renderUnauthenticatedExperience() {
         <div class="landing-section">
           ${renderAuthCard()}
         </div>
+        ${renderLegalFooter()}
       </div>
     `;
   }
@@ -506,14 +516,22 @@ export function renderUnauthenticatedExperience() {
         </div>
       </section>
 
-      <footer class="landing-section" style="border-top:1px solid var(--border-subtle);text-align:center;">
-        <p class="muted" style="margin:0 0 8px;"><strong>Wawitapp</strong> · Desarrollado por Robirabs · Comunidad sin fines de lucro</p>
-        <div class="row" style="justify-content:center;gap:16px;flex-wrap:wrap;">
-          <a href="${GITHUB_REPO_URL}" target="_blank" rel="noopener" class="text-link">Código en GitHub</a>
-          <a href="${APK_LATEST_URL}" target="_blank" rel="noopener" class="text-link">Último APK Android</a>
-        </div>
-      </footer>
+      ${renderLegalFooter()}
     </div>
+  `;
+}
+
+function renderLegalFooter() {
+  return `
+    <footer class="landing-section" style="border-top:1px solid var(--border-subtle);text-align:center;">
+      <p class="muted" style="margin:0 0 8px;"><strong>Wawitapp</strong> · Desarrollado por Robirabs · Comunidad sin fines de lucro</p>
+      <div class="row" style="justify-content:center;gap:16px;flex-wrap:wrap;">
+        <a href="./privacidad.html" class="text-link">Política de Privacidad</a>
+        <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>
+        <a href="${GITHUB_REPO_URL}" target="_blank" rel="noopener" class="text-link">Código en GitHub</a>
+        <a href="${APK_LATEST_URL}" target="_blank" rel="noopener" class="text-link">Último APK Android</a>
+      </div>
+    </footer>
   `;
 }
 

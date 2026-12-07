@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidad | Wawitapp</title>
+  <meta name="description" content="Política de Privacidad oficial de Wawitapp (versión Web Online y aplicación Android): uso de datos de Google OAuth, perfiles familiares, donaciones, foros y protección de privacidad." />
+  <meta name="theme-color" content="#B59AE1" />
+  <link rel="icon" type="image/png" href="./assets/wawitapp_isotype.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div class="landing-page" id="top">
+    <nav class="landing-nav">
+      <div class="landing-nav-inner">
+        <a href="./" class="row" style="text-decoration:none;color:inherit;">
+          <img src="./assets/wawitapp_isotype.png" alt="Wawitapp" style="width:38px;height:38px;border-radius:11px;" />
+          <div>
+            <div class="brand-title">Wawitapp</div>
+            <div class="brand-sub">Política de Privacidad</div>
+          </div>
+        </a>
+        <div class="row" style="gap:10px;flex-wrap:wrap;">
+          <a href="./condiciones.html" class="btn btn-outline btn-sm">Condiciones del Servicio</a>
+          <a href="./" class="btn btn-deep btn-sm">Ir a Wawitapp</a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="landing-section" style="max-width:880px;">
+      <div class="card stack-md" style="padding:28px;">
+        <div>
+          <span class="pill pill-lavender" style="margin-bottom:10px;">Última actualización: 7 de diciembre de 2026</span>
+          <h1 style="margin:0 0 8px;font-size:1.9rem;">Política de Privacidad de Wawitapp</h1>
+          <p class="muted" style="margin:0;line-height:1.65;">
+            En <strong>Wawitapp</strong> (desarrollada por <strong>Robirabs</strong>, disponible en versión Web Online y Android) cuidamos la privacidad de las madres, padres y apoderados que participan en nuestra comunidad solidaria para familias con bebés de 0 a 3 años.
+          </p>
+        </div>
+
+        <div class="divider"></div>
+
+        <section class="stack-sm">
+          <h2 style="margin:0;font-size:1.15rem;color:var(--lavender-dark);">1. Información que recopilamos</h2>
+          <p class="muted" style="margin:0;line-height:1.65;">
+            Para que la comunidad funcione de forma segura y sincronizada entre la web y la aplicación móvil, solo recopilamos la información estrictamente necesaria:
+          </p>
+          <ul class="muted" style="margin:0;padding-left:20px;line-height:1.7;">
+            <li><strong>Datos de cuenta e inicio de sesión:</strong> nombre completo, correo electrónico y, si decides iniciar sesión con Google, la foto básica de perfil e identificador proporcionados por Google OAuth.</li>
+            <li><strong>Datos del hogar familiar:</strong> ciudad o distrito seleccionado manualmente de nuestro catálogo (sin rastreo GPS automático), código compartido opcional de pareja y la fecha de nacimiento o apodo de hasta 5 bebés para validar la etapa de 0 a 36 meses.</li>
+            <li><strong>Contenido publicado por el usuario:</strong> publicaciones en el muro de comunidad, hilos y respuestas en foros, artículos publicados en donaciones (incluidas sus fotografías), solicitudes de entrega, reacciones y mensajes en salas de chat privadas.</li>
+          </ul>
+        </section>
+
+        <section class="stack-sm">
+          <h2 style="margin:0;font-size:1.15rem;color:var(--lavender-dark);">2. Uso de datos de Google OAuth</h2>
+          <p class="muted" style="margin:0;line-height:1.65;">
+            Cuando eliges <strong>Continuar con Google</strong>, Wawitapp solicita únicamente acceso básico de autenticación (<code>openid</code>, <code>email</code> y <code>profile</code>) mediante Supabase Auth. Usamos tu dirección de correo electrónico, nombre y avatar únicamente para identificarte, crear o vincular tu perfil familiar y mantener tu sesión segura entre dispositivos.
+          </p>
+          <div class="card-lavender" style="padding:14px;border-radius:14px;font-size:0.9rem;">
+            <strong>Compromiso con tus datos de Google:</strong> Wawitapp no vende, alquila ni cede información de tu cuenta Google a terceros, no muestra publicidad personalizada ni accede a tus correos de Gmail, contactos ni archivos personales.
+          </div>
+        </section>
+
+        <section class="stack-sm">
+          <h2 style="margin:0;font-size:1.15rem;color:var(--lavender-dark);">3. Finalidad del tratamiento</h2>
+          <ul class="muted" style="margin:0;padding-left:20px;line-height:1.7;">
+            <li>Permitir el registro, autenticación y sincronización en tiempo real entre Android y Web.</li>
+            <li>Validar la regla solidaria de edad (Modo Activo para familias con bebés menores de 36 meses y Modo Histórico desde los 36 meses).</li>
+            <li>Conectar familias por ciudad aproximada para donaciones gratuitas y amistad comunitaria sin revelar domicilios exactos.</li>
+            <li>Enviar notificaciones internas sobre solicitudes de amistad, donaciones y mensajes.</li>
+          </ul>
+        </section>
+
+        <section class="stack-sm">
+          <h2 style="margin:0;font-size:1.15rem;color:var(--lavender-dark);">4. Almacenamiento, sesiones y terceros</h2>
+          <p class="muted" style="margin:0;line-height:1.65;">
+            Los datos de Wawitapp se almacenan y procesan de forma cifrada mediante la infraestructura de <strong>Supabase</strong> (base de datos PostgreSQL con políticas de seguridad por fila RLS, autenticación y almacenamiento de imágenes). En la versión web guardamos el token de sesión localmente en tu navegador (<code>localStorage</code> bajo la clave <code>wawitapp-web-auth</code>) únicamente para recordar tu sesión mientras no cierres sesión.
+          </p>
+        </section>
+
+        <section class="stack-sm">
+          <h2 style="margin:0;font-size:1.15rem;color:var(--lavender-dark);">5. Privacidad de menores y recomendaciones de seguridad</h2>
+          <p class="muted" style="margin:0;line-height:1.65;">
+            Wawitapp está dirigida exclusivamente a madres, padres y apoderados adultos. No permitimos el registro directo de menores de edad ni recopilamos ubicación exacta por GPS. Por seguridad comunitaria, solicitamos a las familias evitar publicar direcciones exactas, documentos personales o fotografías identificables de menores sin consentimiento.
+          </p>
+        </section>
+
+        <section class="stack-sm">
+          <h2 style="margin:0;font-size:1.15rem;color:var(--lavender-dark);">6. Tus derechos y eliminación de datos</h2>
+          <p class="muted" style="margin:0;line-height:1.65;">
+            Puedes editar tu nombre, ciudad y datos de bebés, así como eliminar tus propias publicaciones, comentarios, hilos, donaciones o mensajes directamente dentro de Wawitapp. También puedes revocar el acceso de Wawitapp en cualquier momento desde la configuración de tu cuenta de Google o solicitar la eliminación de tu cuenta y datos a través del canal oficial del proyecto en <a href="https://github.com/robirabs/Wawitapp/issues" target="_blank" rel="noopener" class="text-link">GitHub (robirabs/Wawitapp)</a>.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="landing-section" style="border-top:1px solid var(--border-subtle);text-align:center;">
+      <p class="muted" style="margin:0 0 8px;"><strong>Wawitapp</strong> · Desarrollado por Robirabs · Comunidad sin fines de lucro</p>
+      <div class="row" style="justify-content:center;gap:16px;flex-wrap:wrap;">
+        <a href="./" class="text-link">Inicio</a>
+        <a href="./privacidad.html" class="text-link">Política de Privacidad</a>
+        <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>
+        <a href="https://github.com/robirabs/Wawitapp" target="_blank" rel="noopener" class="text-link">Código en GitHub</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
