@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wawitapp Web | Comunidad y Donaciones para Bebés de 0 a 3 años</title>
-  <meta name="description" content="Versión web oficial de Wawitapp: red social solidaria y gratuita para madres, padres y apoderados de bebés de 0 a 3 años. Donaciones, Comunidad, Foros de Salud y Recetas, y Chat privado." />
+  <title>Wawitapp | Comunidad solidaria y donaciones para bebés de 0 a 3 años</title>
+  <meta name="description" content="Wawitapp es una red social solidaria y 100 % gratuita para madres, padres y apoderados con bebés de 0 a 36 meses. Donaciones gratis, comunidad local sin rastreo GPS, foros de alimentación, sueño, estimulación y salud, y chat privado sincronizado con Android." />
   <meta name="theme-color" content="#B59AE1" />
-  <meta property="og:title" content="Wawitapp Web | Comunidad 0 a 3 años" />
-  <meta property="og:description" content="Comparte, dona artículos de bebé gratis, consulta guías de salud y conecta con familias de tu ciudad." />
+  <meta property="og:title" content="Wawitapp | Comunidad solidaria y donaciones 0 a 3 años" />
+  <meta property="og:description" content="Dona y recibe artículos de bebé 100 % gratis, participa en foros de apoyo y conecta con familias de tu ciudad en Wawitapp." />
   <meta property="og:image" content="./assets/about_hero_parents_baby.jpg" />
   <link rel="icon" type="image/png" href="./assets/wawitapp_isotype.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -19,14 +19,190 @@
 </head>
 <body>
   <div id="app">
-    <main style="max-width:760px;margin:48px auto;padding:0 20px;text-align:center;font-family:'Plus Jakarta Sans',sans-serif;">
-      <h1>Wawitapp Web — Comunidad y Donaciones para Bebés de 0 a 3 años</h1>
-      <p>Red social solidaria y gratuita para madres, padres y apoderados de bebés de 0 a 3 años. Donaciones, Comunidad, Foros de Salud y Recetas, y Chat privado.</p>
-      <p style="margin-top:20px;">
-        <a href="./privacidad.html">Política de Privacidad</a> ·
-        <a href="./condiciones.html">Condiciones del Servicio</a>
-      </p>
-    </main>
+    <div class="landing-page" id="top">
+      <header class="landing-nav">
+        <div class="landing-nav-inner">
+          <a href="#top" class="row" style="text-decoration:none;color:inherit;">
+            <img src="./assets/wawitapp_isotype.png" alt="Logotipo de Wawitapp" style="width:40px;height:40px;border-radius:12px;" />
+            <div>
+              <div class="brand-title">Wawitapp</div>
+              <div class="brand-sub">Comunidad 0 a 3 años</div>
+            </div>
+          </a>
+
+          <nav class="row-wrap" aria-label="Navegación pública" style="gap:12px;">
+            <a href="#como-funciona" class="text-link landing-nav-anchor" style="color:var(--charcoal);">Funciones</a>
+            <a href="#foros-salud" class="text-link landing-nav-anchor" style="color:var(--charcoal);">Foros y Salud</a>
+            <a href="#uso-google" class="text-link landing-nav-anchor" style="color:var(--charcoal);">Google OAuth</a>
+            <a href="./privacidad.html" class="text-link">Política de Privacidad</a>
+            <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>
+            <button type="button" class="btn btn-outline btn-sm" id="landing-login-btn">Continuar con Google / Iniciar sesión</button>
+            <button type="button" class="btn btn-deep btn-sm" id="landing-register-btn">Crear cuenta</button>
+          </nav>
+        </div>
+      </header>
+
+      <main>
+        <section class="landing-section">
+          <div class="hero-grid">
+            <div>
+              <span class="pill pill-lavender">Red solidaria 100 % gratuita · App Android y Web</span>
+              <h1 class="hero-headline">Wawitapp: crianza acompañada para bebés de 0 a 3 años.</h1>
+              <p style="font-size:1.03rem;color:var(--gray);line-height:1.65;margin:0 0 22px;">
+                Red social solidaria y gratuita para madres, padres y apoderados de bebés de 0 a 36 meses. Regala y recibe artículos de bebé sin compraventa ni fines de lucro, comparte experiencias en tu ciudad sin exponer domicilios exactos, consulta foros prácticos y coordina entregas por chat privado.
+              </p>
+
+              <div class="row-wrap" style="gap:12px;">
+                <button type="button" class="btn btn-deep" style="padding:13px 22px;" id="hero-start-btn">
+                  <span class="material-symbols-rounded" style="font-size:19px;">login</span>
+                  Continuar con Google / Iniciar sesión
+                </button>
+                <button type="button" class="btn btn-soft" style="padding:13px 22px;" id="hero-register-btn">Crear cuenta familiar</button>
+                <a href="https://github.com/robirabs/Wawitapp/releases/latest" target="_blank" rel="noopener" class="btn btn-outline" style="padding:12px 20px;">
+                  <span class="material-symbols-rounded" style="font-size:18px;">android</span>
+                  Descargar APK Android
+                </a>
+              </div>
+
+              <div class="row-wrap" style="margin-top:20px;gap:10px;">
+                <span class="pill pill-green">Sin rastreo GPS</span>
+                <span class="pill pill-lavender">1 a 5 bebés y hogar compartido</span>
+                <span class="pill pill-amber">Regla solidaria 0–36 meses</span>
+              </div>
+            </div>
+
+            <div class="hero-photo-frame">
+              <img src="./assets/about_hero_parents_baby.jpg" alt="Madres, padres y bebés en Wawitapp" />
+            </div>
+          </div>
+        </section>
+
+        <section class="landing-section" id="como-funciona">
+          <div style="text-align:center;max-width:720px;margin:0 auto 26px;">
+            <h2 style="margin:0 0 8px;font-size:1.75rem;">Mismas funciones que la aplicación móvil de Wawitapp</h2>
+            <p class="muted" style="margin:0;">Sincronizado en tiempo real con la app Android mediante tu misma cuenta.</p>
+          </div>
+
+          <div class="grid-3">
+            <article class="card stack-sm">
+              <img src="./assets/about_sharing_donations.jpg" alt="Donaciones solidarias de artículos para bebé" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
+              <span class="pill pill-lavender" style="align-self:flex-start;">Donaciones 100 % gratuitas</span>
+              <h3 style="margin:2px 0;">Artículos de bebé sin fines de lucro</h3>
+              <p class="muted" style="margin:0;line-height:1.55;">
+                Publica y solicita donaciones en categorías de <strong>Pañales</strong>, <strong>Ropa</strong>, <strong>Juguetes</strong>, <strong>Cuna/Carritos</strong> y <strong>Otros</strong>, con aceptación directa y republicación. Prohibida toda venta o cobro.
+              </p>
+            </article>
+
+            <article class="card stack-sm">
+              <img src="./assets/about_community_growth.jpg" alt="Comunidad local y amistades en Wawitapp" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
+              <span class="pill pill-lavender" style="align-self:flex-start;">Comunidad local sin GPS</span>
+              <h3 style="margin:2px 0;">Muro, amistades y hogar compartido</h3>
+              <p class="muted" style="margin:0;line-height:1.55;">
+                Elige ciudad desde catálogo sin exponer domicilios exactos. Filtra por <strong>Toda la comunidad</strong> o <strong>Solo amistades</strong>, ordena comentarios y vincula a tu pareja mediante código de hogar con hasta 5 bebés.
+              </p>
+            </article>
+
+            <article class="card stack-sm">
+              <img src="./assets/baby_stage_infant.jpg" alt="Etapas de crecimiento de 0 a 36 meses y chat privado" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
+              <span class="pill pill-green" style="align-self:flex-start;">0 a 36 meses y Chat privado</span>
+              <h3 style="margin:2px 0;">Modo Activo, Histórico y entregas</h3>
+              <p class="muted" style="margin:0;line-height:1.55;">
+                Familias con bebés menores de 36 meses acceden en <strong>Modo Activo</strong> para solicitar donaciones; desde los 36 meses pasan a <strong>Modo Histórico</strong> para seguir donando y aconsejando. Coordina entregas en mano por chat privado con filtros de <em>Todos</em>, <em>Amistades</em> y <em>Entregas</em>.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section class="landing-section" id="foros-salud">
+          <div class="row-between" style="margin-bottom:18px;flex-wrap:wrap;gap:12px;">
+            <div>
+              <h2 style="margin:0 0 4px;">Foros temáticos y recursos en tu perfil</h2>
+              <p class="muted" style="margin:0;">Cuatro categorías prácticas de la app móvil con temas curados, respuestas ordenables y guardado en perfil.</p>
+            </div>
+            <button type="button" class="btn btn-deep btn-sm" id="explore-forums-auth-btn">Entrar a leer los foros</button>
+          </div>
+
+          <div class="grid-2">
+            <div class="forum-category-card" data-landing-auth="true">
+              <div class="row-between">
+                <span style="font-size:28px;">🍲</span>
+                <span class="pill pill-lavender" style="background:var(--lavender);color:var(--white);">5+ temas</span>
+              </div>
+              <div>
+                <div style="font-weight:800;font-size:1rem;">Recetas y Alimentación</div>
+                <div class="muted" style="margin-top:4px;">Papillas, BLW, tortitas, muffins salados y nutrición para bebés de 0 a 3 años, con opción para fijar recetas en tu perfil.</div>
+              </div>
+            </div>
+
+            <div class="forum-category-card" data-landing-auth="true">
+              <div class="row-between">
+                <span style="font-size:28px;">🌙</span>
+                <span class="pill pill-lavender" style="background:var(--lavender);color:var(--white);">5+ temas</span>
+              </div>
+              <div>
+                <div style="font-weight:800;font-size:1rem;">Rutinas de Sueño</div>
+                <div class="muted" style="margin-top:4px;">Consejos prácticos para mejorar el descanso, siestas, ambiente seguro y acompañamiento ante regresiones del sueño.</div>
+              </div>
+            </div>
+
+            <div class="forum-category-card" data-landing-auth="true">
+              <div class="row-between">
+                <span style="font-size:28px;">🧸</span>
+                <span class="pill pill-lavender" style="background:var(--lavender);color:var(--white);">5+ temas</span>
+              </div>
+              <div>
+                <div style="font-weight:800;font-size:1rem;">Estimulación Temprana</div>
+                <div class="muted" style="margin-top:4px;">Juegos sensoriales, tummy time, cesta de tesoros y lectura temprana para apoyar el desarrollo motriz y cognitivo.</div>
+              </div>
+            </div>
+
+            <div class="forum-category-card" data-landing-auth="true">
+              <div class="row-between">
+                <span style="font-size:28px;">🩺</span>
+                <span class="pill pill-lavender" style="background:var(--lavender);color:var(--white);">5+ temas</span>
+              </div>
+              <div>
+                <div style="font-weight:800;font-size:1rem;">Salud y Primeros Auxilios</div>
+                <div class="muted" style="margin-top:4px;">Guías informativas sobre fiebre, atragantamiento, golpes, señales respiratorias y botiquín infantil.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-lavender" style="padding:16px;border-radius:16px;margin-top:16px;">
+            <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">Perfil familiar sincronizado</div>
+            <p class="muted" style="margin:0;color:var(--charcoal);line-height:1.55;">
+              Desde <strong>Mi Perfil</strong> gestionas tus <strong>Recetas fijadas</strong>, <strong>Hilos favoritos</strong>, <strong>Mis amistades</strong>, <strong>Mis donaciones</strong>, tu <strong>Hogar y Pareja</strong> y notificaciones en tiempo real.
+            </p>
+          </div>
+        </section>
+
+        <section class="landing-section" id="uso-google">
+          <div class="card stack-md" style="padding:26px;">
+            <div>
+              <span class="pill pill-lavender" style="margin-bottom:8px;">Transparencia y seguridad OAuth</span>
+              <h2 style="margin:0 0 6px;font-size:1.55rem;">Uso del inicio de sesión con Google</h2>
+              <p class="muted" style="margin:0;line-height:1.65;">
+                Al pulsar <strong>Continuar con Google</strong>, Wawitapp solicita únicamente los permisos básicos <code>openid</code>, <code>email</code> y <code>profile</code> (nombre completo, dirección de correo electrónico y foto de perfil) mediante <strong>Supabase Auth</strong>, con el único fin de crear tu cuenta, autenticar tu identidad y sincronizar tu perfil familiar entre la versión web y la aplicación Android.
+              </p>
+            </div>
+            <div class="card-lavender" style="padding:14px;border-radius:14px;font-size:0.9rem;line-height:1.6;">
+              Wawitapp <strong>no accede</strong> a tus correos de Gmail, contactos ni archivos personales, y nunca vende ni comparte los datos de tu cuenta Google con terceros. Puedes consultar los detalles completos en nuestra <a href="./privacidad.html" class="text-link">Política de Privacidad</a> y <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>.
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="landing-section" style="border-top:1px solid var(--border-subtle);text-align:center;">
+        <p class="muted" style="margin:0 0 8px;"><strong>Wawitapp</strong> · Desarrollado por Robirabs · Comunidad solidaria sin fines de lucro</p>
+        <div class="row" style="justify-content:center;gap:16px;flex-wrap:wrap;">
+          <a href="./privacidad.html" class="text-link">Política de Privacidad</a>
+          <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>
+          <a href="mailto:robertoseminarioi@gmail.com" class="text-link">robertoseminarioi@gmail.com</a>
+          <a href="https://github.com/robirabs/Wawitapp" target="_blank" rel="noopener" class="text-link">Código en GitHub</a>
+          <a href="https://github.com/robirabs/Wawitapp/releases/latest" target="_blank" rel="noopener" class="text-link">Último APK Android</a>
+        </div>
+      </footer>
+    </div>
   </div>
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-container"></div>

@@ -257,32 +257,31 @@ function restoreFocusSnapshot(snap) {
   }
 }
 
+function renderPublicExperience(appRoot, focusSnap) {
+  appRoot.innerHTML = renderUnauthenticatedExperience();
+  bindUnauthenticatedEvents(appRoot);
+  renderModal();
+  restoreFocusSnapshot(focusSnap);
+}
+
 function render() {
   const focusSnap = captureFocusSnapshot();
   const appRoot = document.getElementById('app');
 
-  if (state.authStatus === 'loading') {
-    appRoot.innerHTML = `
-      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--soft-lavender);">
-        <img src="./assets/wawitapp_isotype.png" alt="Wawitapp" style="width:74px;height:74px;border-radius:20px;box-shadow:var(--shadow-md);" />
-        <div style="font-weight:800;font-size:1.25rem;color:var(--lavender-dark);">Cargando Wawitapp...</div>
-      </div>
-    `;
-    renderModal();
+  if (!appRoot) {
     return;
   }
 
-  if (state.authStatus !== 'authenticated') {
-    appRoot.innerHTML = renderUnauthenticatedExperience();
-    bindUnauthenticatedEvents(appRoot);
+  if (state.authStatus === 'authenticated') {
+    renderAuthenticatedApp(appRoot);
     renderModal();
     restoreFocusSnapshot(focusSnap);
     return;
   }
 
-  renderAuthenticatedApp(appRoot);
-  renderModal();
-  restoreFocusSnapshot(focusSnap);
+  // Mientras se verifica la sesión o no hay sesión activa, mostramos siempre
+  // la portada pública completa sin ocultarla detrás de un login obligatorio.
+  renderPublicExperience(appRoot, focusSnap);
 }
 
 // Global dropdown menu toggle & click-outside close

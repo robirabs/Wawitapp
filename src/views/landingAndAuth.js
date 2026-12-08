@@ -9,7 +9,7 @@ import {
   verifyRecoveryOtpAndSetPassword,
   verifySignupOtp,
 } from '../api.js';
-import { APK_LATEST_URL, GITHUB_REPO_URL } from '../config.js';
+import { APK_LATEST_URL, CONTACT_EMAIL, GITHUB_REPO_URL } from '../config.js';
 import { COMMUNITY_RULES, FORUM_CATEGORIES, MAX_FAMILY_BABIES } from '../constants.js';
 import { patchState, showToast, state } from '../state.js';
 import { bindCityAutocomplete } from '../ui.js';
@@ -140,16 +140,35 @@ function renderAuthErrorBanner() {
     : '';
 }
 
-function renderAuthCard() {
-  const mode = state.authStatus === 'pending_otp'
-    ? 'pending_otp'
-    : state.authStatus === 'needs_profile'
-      ? 'needs_profile'
-      : state.authMode;
+function resolveAuthPanelMode() {
+  if (state.authStatus === 'pending_otp') {
+    return 'pending_otp';
+  }
+  if (state.authStatus === 'needs_profile') {
+    return 'needs_profile';
+  }
+  return state.authMode;
+}
 
+function renderAuthModalCloseBar() {
+  const canDismiss = state.authStatus !== 'pending_otp' && state.authStatus !== 'needs_profile';
+  if (!canDismiss) {
+    return '';
+  }
+  return `
+    <div class="row-between" style="margin-bottom:4px;">
+      <span class="pill pill-lavender">Acceso a Wawitapp</span>
+      <button type="button" class="icon-btn" id="close-auth-modal-btn" aria-label="Volver a la portada">
+        <span class="material-symbols-rounded">close</span>
+      </button>
+    </div>
+  `;
+}
+
+function renderAuthCard(mode) {
   if (mode === 'pending_otp') {
     return `
-      <div class="card stack-md" style="max-width:460px;margin:0 auto;">
+      <div class="stack-md">
         <div>
           <h2 style="margin:0 0 4px;">Confirma tu correo</h2>
           <p class="muted" style="margin:0;">Enviamos un código de 6 dígitos a <strong>${escapeHtml(state.pendingOtpEmail)}</strong>.</p>
@@ -178,7 +197,7 @@ function renderAuthCard() {
     if (!draftForm.fullName && hint.suggestedName) draftForm.fullName = hint.suggestedName;
     const isJoin = draftForm.joinMode === 'join';
     return `
-      <div class="card stack-md" style="max-width:540px;margin:0 auto;">
+      <div class="stack-md">
         <div>
           <span class="pill pill-lavender" style="margin-bottom:8px;">Último paso para entrar</span>
           <h2 style="margin:0 0 4px;">Completa tu hogar y bebés</h2>
@@ -191,7 +210,7 @@ function renderAuthCard() {
             <input class="input" type="text" id="cp-name" value="${escapeHtml(draftForm.fullName)}" placeholder="Ej. Sofía Morales" required />
           </div>
 
-          <div class="row" style="gap:8px;">
+          <div class="row" style="gap:8px;flex-wrap:wrap;">
             <button type="button" class="chip ${!isJoin ? 'active' : ''}" data-join-mode="create">Crear nuevo hogar</button>
             <button type="button" class="chip ${isJoin ? 'active' : ''}" data-join-mode="join">Unirme con su código (cuenta compartida)</button>
           </div>
@@ -225,7 +244,8 @@ function renderAuthCard() {
 
   if (mode === 'forgot') {
     return `
-      <div class="card stack-md" style="max-width:460px;margin:0 auto;">
+      <div class="stack-md">
+        ${renderAuthModalCloseBar()}
         <div class="row-between">
           <h2 style="margin:0;">Recuperar contraseña</h2>
           <button type="button" class="text-link" id="go-login-btn">Volver</button>
@@ -261,7 +281,8 @@ function renderAuthCard() {
     const isJoin = draftForm.joinMode === 'join';
     const emailInvalid = draftForm.email && !isValidEmail(draftForm.email);
     return `
-      <div class="card stack-md" style="max-width:540px;margin:0 auto;">
+      <div class="stack-md">
+        ${renderAuthModalCloseBar()}
         <div class="row-between">
           <div>
             <h2 style="margin:0;">Crear cuenta en Wawitapp</h2>
@@ -333,13 +354,12 @@ function renderAuthCard() {
           </p>
         </form>
       </div>
-      ${renderTermsModal()}
     `;
   }
 
-  // Default: 'login' or inside landing
   return `
-    <div class="card stack-md" style="max-width:440px;margin:0 auto;">
+    <div class="stack-md">
+      ${renderAuthModalCloseBar()}
       <div>
         <h2 style="margin:0 0 4px;">Iniciar sesión en Wawitapp</h2>
         <p class="muted" style="margin:0;">Accede a tu comunidad, donaciones, foros y mensajes en línea.</p>
@@ -380,143 +400,185 @@ function renderAuthCard() {
   `;
 }
 
-export function renderUnauthenticatedExperience() {
-  if (state.authStatus === 'pending_otp' || state.authStatus === 'needs_profile' || state.authMode !== 'landing') {
-    return `
-      <div class="landing-page" style="padding-bottom:48px;">
-        <nav class="landing-nav">
-          <div class="landing-nav-inner">
-            <a href="#top" class="row" style="text-decoration:none;color:inherit;" id="back-landing-btn">
-              <img src="./assets/wawitapp_isotype.png" alt="Wawitapp" style="width:36px;height:36px;border-radius:10px;" />
-              <div>
-                <div class="brand-title">Wawitapp</div>
-                <div class="brand-sub">Versión Web Online</div>
-              </div>
-            </a>
-            <div class="row">
-              <button type="button" class="btn btn-soft btn-sm" id="back-landing-btn-2">Inicio</button>
-              <a href="${APK_LATEST_URL}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">APK Android</a>
-            </div>
-          </div>
-        </nav>
-        <div class="landing-section">
-          ${renderAuthCard()}
-        </div>
-        ${renderLegalFooter()}
-      </div>
-    `;
+function renderAuthModalOverlay(mode) {
+  if (mode === 'landing') {
+    return '';
+  }
+
+  let maxWidth = '460px';
+  if (mode === 'register' || mode === 'needs_profile') {
+    maxWidth = '560px';
   }
 
   return `
+    <div class="modal-backdrop" id="auth-modal-backdrop">
+      <div class="modal-card" style="max-width:${maxWidth};">
+        ${renderAuthCard(mode)}
+      </div>
+    </div>
+  `;
+}
+
+export function renderUnauthenticatedExperience() {
+  const mode = resolveAuthPanelMode();
+  let modalHtml = '';
+  if (mode !== 'landing') {
+    modalHtml = renderAuthModalOverlay(mode);
+  }
+  const termsModalHtml = renderTermsModal();
+  const landingBannerHtml = mode === 'landing' ? renderAuthErrorBanner() : '';
+
+  return `
     <div class="landing-page" id="top">
-      <nav class="landing-nav">
+      <header class="landing-nav">
         <div class="landing-nav-inner">
           <a href="#top" class="row" style="text-decoration:none;color:inherit;">
-            <img src="./assets/wawitapp_isotype.png" alt="Wawitapp" style="width:38px;height:38px;border-radius:11px;" />
+            <img src="./assets/wawitapp_isotype.png" alt="Logotipo de Wawitapp" style="width:40px;height:40px;border-radius:12px;" />
             <div>
               <div class="brand-title">Wawitapp</div>
               <div class="brand-sub">Comunidad 0 a 3 años</div>
             </div>
           </a>
-          <div class="row" style="gap:10px;flex-wrap:wrap;">
-            <a href="#como-funciona" class="text-link landing-nav-anchor" style="color:var(--charcoal);margin-right:6px;">Cómo funciona</a>
-            <a href="#foros-salud" class="text-link landing-nav-anchor" style="color:var(--charcoal);margin-right:6px;">Foros y Salud</a>
-            <button type="button" class="btn btn-outline btn-sm" id="landing-login-btn">Iniciar sesión</button>
+          <nav class="row-wrap" aria-label="Navegación pública" style="gap:12px;">
+            <a href="#como-funciona" class="text-link landing-nav-anchor" style="color:var(--charcoal);">Funciones</a>
+            <a href="#foros-salud" class="text-link landing-nav-anchor" style="color:var(--charcoal);">Foros y Salud</a>
+            <a href="#uso-google" class="text-link landing-nav-anchor" style="color:var(--charcoal);">Google OAuth</a>
+            <a href="./privacidad.html" class="text-link">Política de Privacidad</a>
+            <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>
+            <button type="button" class="btn btn-outline btn-sm" id="landing-login-btn">Continuar con Google / Iniciar sesión</button>
             <button type="button" class="btn btn-deep btn-sm" id="landing-register-btn">Crear cuenta</button>
-          </div>
+          </nav>
         </div>
-      </nav>
+      </header>
 
-      <section class="landing-section">
-        <div class="hero-grid">
-          <div>
-            <span class="pill pill-lavender">👶 Red solidaria 100% gratuita · Online y Android</span>
-            <h1 class="hero-headline">Crianza acompañada para familias con bebés de 0 a 3 años.</h1>
-            <p style="font-size:1.03rem;color:var(--gray);line-height:1.65;margin:0 0 22px;">
-              Dona y recibe artículos de bebé sin dinero de por medio, comparte tu día a día con madres y padres de tu ciudad y consulta guías prácticas de alimentación, sueño, estimulación y primeros auxilios.
+      <main>
+        <section class="landing-section">
+          ${landingBannerHtml ? `<div style="margin-bottom:18px;">${landingBannerHtml}</div>` : ''}
+          <div class="hero-grid">
+            <div>
+              <span class="pill pill-lavender">Red solidaria 100 % gratuita · App Android y Web</span>
+              <h1 class="hero-headline">Wawitapp: crianza acompañada para bebés de 0 a 3 años.</h1>
+              <p style="font-size:1.03rem;color:var(--gray);line-height:1.65;margin:0 0 22px;">
+                Red social solidaria y gratuita para madres, padres y apoderados de bebés de 0 a 36 meses. Regala y recibe artículos de bebé sin compraventa ni fines de lucro, comparte experiencias en tu ciudad sin exponer domicilios exactos, consulta foros prácticos y coordina entregas por chat privado.
+              </p>
+              <div class="row-wrap" style="gap:12px;">
+                <button type="button" class="btn btn-deep" style="padding:13px 22px;" id="hero-start-btn">
+                  <span class="material-symbols-rounded" style="font-size:19px;">login</span>
+                  Continuar con Google / Iniciar sesión
+                </button>
+                <button type="button" class="btn btn-soft" style="padding:13px 22px;" id="hero-register-btn">Crear cuenta familiar</button>
+                <a href="${APK_LATEST_URL}" target="_blank" rel="noopener" class="btn btn-outline" style="padding:12px 20px;">
+                  <span class="material-symbols-rounded" style="font-size:18px;">android</span>
+                  Descargar APK Android
+                </a>
+              </div>
+              <div class="row-wrap" style="margin-top:20px;gap:10px;">
+                <span class="pill pill-green">Sin rastreo GPS</span>
+                <span class="pill pill-lavender">1 a 5 bebés y hogar compartido</span>
+                <span class="pill pill-amber">Regla solidaria 0–36 meses</span>
+              </div>
+            </div>
+
+            <div class="hero-photo-frame">
+              <img src="./assets/about_hero_parents_baby.jpg" alt="Madres, padres y bebés en Wawitapp" />
+            </div>
+          </div>
+        </section>
+
+        <section class="landing-section" id="como-funciona">
+          <div style="text-align:center;max-width:720px;margin:0 auto 26px;">
+            <h2 style="margin:0 0 8px;font-size:1.75rem;">Mismas funciones que la aplicación móvil de Wawitapp</h2>
+            <p class="muted" style="margin:0;">Sincronizado en tiempo real con la app Android mediante tu misma cuenta.</p>
+          </div>
+
+          <div class="grid-3">
+            <article class="card stack-sm">
+              <img src="./assets/about_sharing_donations.jpg" alt="Donaciones solidarias de artículos para bebé" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
+              <span class="pill pill-lavender" style="align-self:flex-start;">Donaciones 100 % gratuitas</span>
+              <h3 style="margin:2px 0;">Artículos de bebé sin fines de lucro</h3>
+              <p class="muted" style="margin:0;line-height:1.55;">
+                Publica y solicita donaciones en categorías de <strong>Pañales</strong>, <strong>Ropa</strong>, <strong>Juguetes</strong>, <strong>Cuna/Carritos</strong> y <strong>Otros</strong>, con aceptación directa y republicación. Prohibida toda venta o cobro.
+              </p>
+            </article>
+
+            <article class="card stack-sm">
+              <img src="./assets/about_community_growth.jpg" alt="Comunidad local y amistades en Wawitapp" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
+              <span class="pill pill-lavender" style="align-self:flex-start;">Comunidad local sin GPS</span>
+              <h3 style="margin:2px 0;">Muro, amistades y hogar compartido</h3>
+              <p class="muted" style="margin:0;line-height:1.55;">
+                Elige ciudad desde catálogo sin exponer domicilios exactos. Filtra por <strong>Toda la comunidad</strong> o <strong>Solo amistades</strong>, ordena comentarios y vincula a tu pareja mediante código de hogar con hasta 5 bebés.
+              </p>
+            </article>
+
+            <article class="card stack-sm">
+              <img src="./assets/baby_stage_infant.jpg" alt="Etapas de crecimiento de 0 a 36 meses y chat privado" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
+              <span class="pill pill-green" style="align-self:flex-start;">0 a 36 meses y Chat privado</span>
+              <h3 style="margin:2px 0;">Modo Activo, Histórico y entregas</h3>
+              <p class="muted" style="margin:0;line-height:1.55;">
+                Familias con bebés menores de 36 meses acceden en <strong>Modo Activo</strong> para solicitar donaciones; desde los 36 meses pasan a <strong>Modo Histórico</strong> para seguir donando y aconsejando. Coordina entregas en mano por chat privado con filtros de <em>Todos</em>, <em>Amistades</em> y <em>Entregas</em>.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section class="landing-section" id="foros-salud">
+          <div class="row-between" style="margin-bottom:18px;flex-wrap:wrap;gap:12px;">
+            <div>
+              <h2 style="margin:0 0 4px;">Foros temáticos y recursos en tu perfil</h2>
+              <p class="muted" style="margin:0;">Cuatro categorías prácticas de la app móvil con temas curados, respuestas ordenables y guardado en perfil.</p>
+            </div>
+            <button type="button" class="btn btn-deep btn-sm" id="explore-forums-auth-btn">Entrar a leer los foros</button>
+          </div>
+
+          <div class="grid-2">
+            ${FORUM_CATEGORIES.map(
+              (cat) => `
+              <div class="forum-category-card" data-landing-auth="true">
+                <div class="row-between">
+                  <span style="font-size:28px;">${cat.emoji}</span>
+                  <span class="pill pill-lavender" style="background:var(--lavender);color:var(--white);">5+ temas</span>
+                </div>
+                <div>
+                  <div style="font-weight:800;font-size:1rem;">${escapeHtml(cat.title)}</div>
+                  <div class="muted" style="margin-top:4px;">${escapeHtml(cat.description)}</div>
+                </div>
+              </div>
+            `
+            ).join('')}
+          </div>
+
+          <div class="card-lavender" style="padding:16px;border-radius:16px;margin-top:16px;">
+            <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">Perfil familiar sincronizado</div>
+            <p class="muted" style="margin:0;color:var(--charcoal);line-height:1.55;">
+              Desde <strong>Mi Perfil</strong> gestionas tus <strong>Recetas fijadas</strong>, <strong>Hilos favoritos</strong>, <strong>Mis amistades</strong>, <strong>Mis donaciones</strong>, tu <strong>Hogar y Pareja</strong> y notificaciones en tiempo real.
             </p>
-            <div class="row-wrap" style="gap:12px;">
-              <button type="button" class="btn btn-deep" style="padding:13px 24px;" id="hero-start-btn">
-                <span class="material-symbols-rounded" style="font-size:19px;">login</span>
-                Entrar a Wawitapp Web
-              </button>
-              <button type="button" class="btn btn-soft" style="padding:13px 22px;" id="hero-register-btn">Crear cuenta familiar</button>
-              <a href="${APK_LATEST_URL}" target="_blank" rel="noopener" class="btn btn-outline" style="padding:12px 20px;">
-                <span class="material-symbols-rounded" style="font-size:18px;">android</span>
-                Descargar APK
-              </a>
+          </div>
+        </section>
+
+        <section class="landing-section" id="uso-google">
+          <div class="card stack-md" style="padding:26px;">
+            <div>
+              <span class="pill pill-lavender" style="margin-bottom:8px;">Transparencia y seguridad OAuth</span>
+              <h2 style="margin:0 0 6px;font-size:1.55rem;">Uso del inicio de sesión con Google</h2>
+              <p class="muted" style="margin:0;line-height:1.65;">
+                Al pulsar <strong>Continuar con Google</strong>, Wawitapp solicita únicamente los permisos básicos <code>openid</code>, <code>email</code> y <code>profile</code> (nombre completo, dirección de correo electrónico y foto de perfil) mediante <strong>Supabase Auth</strong>, con el único fin de crear tu cuenta, autenticar tu identidad y sincronizar tu perfil familiar entre la versión web y la aplicación Android.
+              </p>
             </div>
-            <div class="row-wrap" style="margin-top:20px;gap:14px;">
-              <span class="pill pill-green">✓ Sin rastreo GPS</span>
-              <span class="pill pill-lavender">✓ Hasta 5 bebés y cuenta compartida</span>
-              <span class="pill pill-amber">✓ Regla solidaria 0–36 meses</span>
+            <div class="card-lavender" style="padding:14px;border-radius:14px;font-size:0.9rem;line-height:1.6;">
+              Wawitapp <strong>no accede</strong> a tus correos de Gmail, contactos ni archivos personales, y nunca vende ni comparte los datos de tu cuenta Google con terceros. Puedes consultar los detalles completos en nuestra <a href="./privacidad.html" class="text-link">Política de Privacidad</a> y <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>.
+            </div>
+            <div class="row-wrap" style="gap:10px;">
+              <button type="button" class="btn btn-deep btn-sm" id="google-section-login-btn">Continuar con Google / Iniciar sesión</button>
+              <a href="./privacidad.html" class="btn btn-outline btn-sm">Política de Privacidad</a>
+              <a href="./condiciones.html" class="btn btn-outline btn-sm">Condiciones del Servicio</a>
             </div>
           </div>
-
-          <div class="hero-photo-frame">
-            <img src="./assets/about_hero_parents_baby.jpg" alt="Familias reales en Wawitapp" />
-          </div>
-        </div>
-      </section>
-
-      <section class="landing-section" id="como-funciona">
-        <div style="text-align:center;max-width:650px;margin:0 auto 26px;">
-          <h2 style="margin:0 0 8px;font-size:1.75rem;">Todo lo que necesita tu familia en un solo lugar</h2>
-          <p class="muted" style="margin:0;">Sincronizado en tiempo real con la app móvil mediante tu misma cuenta.</p>
-        </div>
-
-        <div class="grid-3">
-          <div class="card stack-sm">
-            <img src="./assets/about_sharing_donations.jpg" alt="Donaciones solidarias" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
-            <span class="pill pill-lavender" style="align-self:flex-start;">Economía circular 0€</span>
-            <h3 style="margin:2px 0;">Donaciones por ciudad</h3>
-            <p class="muted" style="margin:0;">Publica pañales, ropa, cunas o carritos cerca de tu zona y coordina entregas en mano por chat privado.</p>
-          </div>
-
-          <div class="card stack-sm">
-            <img src="./assets/about_community_growth.jpg" alt="Comunidad y amistades" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
-            <span class="pill pill-lavender" style="align-self:flex-start;">Muro y Amistades</span>
-            <h3 style="margin:2px 0;">Comunidad de apoyo real</h3>
-            <p class="muted" style="margin:0;">Publica para toda la comunidad o solo amistades, guarda familias amigas y comparte tu hogar con tu pareja.</p>
-          </div>
-
-          <div class="card stack-sm">
-            <img src="./assets/forum_salud_atragantamiento.jpg" alt="Salud y Primeros Auxilios" style="border-radius:14px;aspect-ratio:16/10;object-fit:cover;" />
-            <span class="pill pill-green" style="align-self:flex-start;">Regla de 0 a 36 meses</span>
-            <h3 style="margin:2px 0;">Modo Activo e Histórico</h3>
-            <p class="muted" style="margin:0;">Bebés menores de 36 meses acceden a solicitar ayuda; al crecer pasas a Modo Histórico para seguir donando y aconsejando.</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="landing-section" id="foros-salud">
-        <div class="row-between" style="margin-bottom:18px;flex-wrap:wrap;">
-          <div>
-            <h2 style="margin:0 0 4px;">Categorías Destacadas de Foros</h2>
-            <p class="muted" style="margin:0;">Incluyendo nuestra nueva sección de Salud y Primeros Auxilios con guías prácticas.</p>
-          </div>
-          <button type="button" class="btn btn-deep btn-sm" id="explore-forums-auth-btn">Entrar a leer los foros</button>
-        </div>
-
-        <div class="grid-2">
-          ${FORUM_CATEGORIES.map(
-            (cat) => `
-            <div class="forum-category-card" data-landing-auth="true">
-              <div class="row-between">
-                <span style="font-size:28px;">${cat.emoji}</span>
-                <span class="pill pill-lavender" style="background:var(--lavender);color:var(--white);">5+ temas</span>
-              </div>
-              <div>
-                <div style="font-weight:800;font-size:1rem;">${escapeHtml(cat.title)}</div>
-                <div class="muted" style="margin-top:4px;">${escapeHtml(cat.description)}</div>
-              </div>
-            </div>
-          `
-          ).join('')}
-        </div>
-      </section>
+        </section>
+      </main>
 
       ${renderLegalFooter()}
+      ${modalHtml}
+      ${termsModalHtml}
     </div>
   `;
 }
@@ -524,10 +586,11 @@ export function renderUnauthenticatedExperience() {
 function renderLegalFooter() {
   return `
     <footer class="landing-section" style="border-top:1px solid var(--border-subtle);text-align:center;">
-      <p class="muted" style="margin:0 0 8px;"><strong>Wawitapp</strong> · Desarrollado por Robirabs · Comunidad sin fines de lucro</p>
+      <p class="muted" style="margin:0 0 8px;"><strong>Wawitapp</strong> · Desarrollado por Robirabs · Comunidad solidaria sin fines de lucro</p>
       <div class="row" style="justify-content:center;gap:16px;flex-wrap:wrap;">
         <a href="./privacidad.html" class="text-link">Política de Privacidad</a>
         <a href="./condiciones.html" class="text-link">Condiciones del Servicio</a>
+        <a href="mailto:${CONTACT_EMAIL}" class="text-link">${CONTACT_EMAIL}</a>
         <a href="${GITHUB_REPO_URL}" target="_blank" rel="noopener" class="text-link">Código en GitHub</a>
         <a href="${APK_LATEST_URL}" target="_blank" rel="noopener" class="text-link">Último APK Android</a>
       </div>
@@ -544,14 +607,17 @@ export function bindUnauthenticatedEvents(container) {
 
   container.querySelector('#landing-login-btn')?.addEventListener('click', () => goMode('login'));
   container.querySelector('#hero-start-btn')?.addEventListener('click', () => goMode('login'));
+  container.querySelector('#google-section-login-btn')?.addEventListener('click', () => goMode('login'));
   container.querySelector('#landing-register-btn')?.addEventListener('click', () => goMode('register'));
   container.querySelector('#hero-register-btn')?.addEventListener('click', () => goMode('register'));
   container.querySelector('#explore-forums-auth-btn')?.addEventListener('click', () => goMode('login'));
-  container.querySelector('#back-landing-btn')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    goMode('landing');
+  container.querySelector('#close-auth-modal-btn')?.addEventListener('click', () => goMode('landing'));
+  container.querySelector('#auth-modal-backdrop')?.addEventListener('click', (e) => {
+    const canDismiss = state.authStatus !== 'pending_otp' && state.authStatus !== 'needs_profile';
+    if (canDismiss && e.target.id === 'auth-modal-backdrop') {
+      goMode('landing');
+    }
   });
-  container.querySelector('#back-landing-btn-2')?.addEventListener('click', () => goMode('landing'));
   container.querySelector('#go-register-btn')?.addEventListener('click', () => goMode('register'));
   container.querySelector('#go-login-btn')?.addEventListener('click', () => goMode('login'));
   container.querySelector('#go-forgot-btn')?.addEventListener('click', () => goMode('forgot'));

@@ -5,6 +5,7 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_3E7TN-VYahKHJwQ4TPlWAQ_d
 
 export const APK_LATEST_URL = 'https://github.com/robirabs/Wawitapp/releases/latest';
 export const GITHUB_REPO_URL = 'https://github.com/robirabs/Wawitapp';
+export const CONTACT_EMAIL = 'robertoseminarioi@gmail.com';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
