@@ -1,4 +1,7 @@
+import { getStoredLanguage, syncLanguageCache } from './i18n.js';
+
 export const state = {
+  language: syncLanguageCache(getStoredLanguage()),
   authStatus: 'loading', // 'loading' | 'unauthenticated' | 'pending_otp' | 'needs_profile' | 'authenticated'
   authMode: 'landing', // 'landing' | 'login' | 'register' | 'forgot'
   pendingOtpEmail: '',
@@ -15,6 +18,7 @@ export const state = {
   communitySortModes: {},
   communityExpandedComments: {},
   communityAllCommentsVisible: {},
+  focusedCommunityPostId: null,
 
   // Donations
   donations: [],
@@ -49,6 +53,11 @@ export const state = {
   familySearchResults: [],
   selectedFamilyProfile: null,
 
+  // Moderation
+  blockedEntries: [],
+  blockedUserIds: [],
+  blockedFamilyIds: [],
+
   // Notifications
   notifications: [],
 
@@ -75,6 +84,15 @@ export function emit() {
 export function patchState(partial) {
   Object.assign(state, partial);
   emit();
+}
+
+export function setAppLanguage(lang) {
+  const next = syncLanguageCache(lang);
+  if (state.language !== next) {
+    state.language = next;
+    emit();
+  }
+  return next;
 }
 
 export function openModal(type, data = null) {

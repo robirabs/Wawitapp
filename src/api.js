@@ -1,4 +1,5 @@
 import { supabase } from './config.js';
+import { getLanguage, tr } from './i18n.js';
 import {
   canRequestDonations,
   compressImageFile,
@@ -17,6 +18,36 @@ import {
 import { emit, patchState, showToast, state } from './state.js';
 
 let realtimeChannels = [];
+let pendingOAuthLoginNotification = false;
+
+function markSessionEmailNotified(userId, clear = false) {
+  try {
+    const key = `wawitapp_welcome_sent_${userId}`;
+    if (clear) {
+      window.sessionStorage.removeItem(key);
+      return false;
+    }
+    if (window.sessionStorage.getItem(key) === '1') return true;
+    window.sessionStorage.setItem(key, '1');
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export async function notifyLoginEmail(providerHint = 'email') {
+  const userId = state.currentUser?.id;
+  if (userId && markSessionEmailNotified(userId, false)) {
+    return;
+  }
+  try {
+    await supabase.functions.invoke('notify-login-email', {
+      body: { provider: providerHint, language: getLanguage() },
+    });
+  } catch {
+    // non-blocking welcome / security email
+  }
+}
 
 function unwrapSingle(data) {
   return Array.isArray(data) ? data[0] || null : data || null;
@@ -52,6 +83,13 @@ export function startRealtime() {
       }
       refreshConversations();
     })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'forum_threads' }, () => refreshForums())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'forum_replies' }, () => refreshForums())
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'user_blocks', filter: `blocker_user_id=eq.${user.id}` },
+      () => refreshBlocks()
+    )
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'user_notifications', filter: `recipient_user_id=eq.${user.id}` },
@@ -121,11 +159,25 @@ function extractOAuthErrorFromUrl() {
   }
 }
 
-function enqueueSessionChange(session) {
+function enqueueSessionChange(session, metaInfo = {}) {
   sessionSyncChain = sessionSyncChain
     .catch(() => {})
-    .then(() => handleSessionChange(session));
+    .then(() => handleSessionChange(session, metaInfo));
   return sessionSyncChain;
+}
+
+function hasOAuthSuccessInUrl() {
+  try {
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    return (
+      hash.includes('access_token=') ||
+      hash.includes('refresh_token=') ||
+      search.includes('code=')
+    );
+  } catch {
+    return false;
+  }
 }
 
 export async function initAuth() {
@@ -134,21 +186,26 @@ export async function initAuth() {
     cleanOAuthParamsFromUrl();
     patchState({
       authMode: 'login',
-      errorBanner: toFriendlySpanishError(oauthUrlError, 'No se pudo completar el acceso con Google.'),
+      errorBanner: toFriendlySpanishError(
+        oauthUrlError,
+        tr('No se pudo completar el acceso con Google.', 'Could not complete Google sign-in.')
+      ),
     });
+  } else if (hasOAuthSuccessInUrl()) {
+    pendingOAuthLoginNotification = true;
   }
 
   const { data } = await supabase.auth.getSession();
   if (data.session) cleanOAuthParamsFromUrl();
-  await enqueueSessionChange(data.session);
+  await enqueueSessionChange(data.session, { isInitialLoad: true });
 
-  supabase.auth.onAuthStateChange(async (_event, session) => {
+  supabase.auth.onAuthStateChange(async (event, session) => {
     if (session) cleanOAuthParamsFromUrl();
-    await enqueueSessionChange(session);
+    await enqueueSessionChange(session, { authEvent: event });
   });
 }
 
-async function handleSessionChange(session) {
+async function handleSessionChange(session, metaInfo = {}) {
   if (!session?.user) {
     stopRealtime();
     clearCachedState();
@@ -161,7 +218,16 @@ async function handleSessionChange(session) {
   }
 
   const user = session.user;
+  const provider = user.app_metadata?.provider || 'email';
+  const shouldNotifyLogin =
+    pendingOAuthLoginNotification ||
+    metaInfo.authEvent === 'SIGNED_IN';
+
   if (state.authStatus === 'authenticated' && state.currentUser?.id === user.id) {
+    if (shouldNotifyLogin) {
+      pendingOAuthLoginNotification = false;
+      notifyLoginEmail(provider);
+    }
     return;
   }
 
@@ -175,6 +241,10 @@ async function handleSessionChange(session) {
     applyAuthenticatedProfile(profileDto);
     await refreshAllAuthenticatedData();
     startRealtime();
+    if (shouldNotifyLogin || !profileDto.welcome_email_sent_at) {
+      pendingOAuthLoginNotification = false;
+      notifyLoginEmail(provider);
+    }
     return;
   }
 
@@ -212,6 +282,8 @@ async function handleSessionChange(session) {
       applyAuthenticatedProfile(row);
       await refreshAllAuthenticatedData();
       startRealtime();
+      pendingOAuthLoginNotification = false;
+      notifyLoginEmail(provider);
       return;
     }
   }
@@ -255,6 +327,10 @@ function clearCachedState() {
     friendFamilies: [],
     familySearchResults: [],
     selectedFamilyProfile: null,
+    blockedEntries: [],
+    blockedUserIds: [],
+    blockedFamilyIds: [],
+    focusedCommunityPostId: null,
     notifications: [],
     profileActivityTab: null,
     modal: null,
@@ -263,6 +339,7 @@ function clearCachedState() {
 
 export async function refreshAllAuthenticatedData() {
   await Promise.allSettled([
+    refreshBlocks(),
     refreshFamilySocial(),
     refreshPosts(),
     refreshDonations(),
@@ -274,8 +351,10 @@ export async function refreshAllAuthenticatedData() {
 
 export async function signInWithEmail(email, password) {
   const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!isValidEmail(cleanEmail)) throw new Error('El correo electrónico no tiene un formato válido.');
-  if (!password) throw new Error('Por favor ingresa tu contraseña.');
+  if (!isValidEmail(cleanEmail)) {
+    throw new Error(tr('El correo electrónico no tiene un formato válido.', 'The email address format is invalid.'));
+  }
+  if (!password) throw new Error(tr('Por favor ingresa tu contraseña.', 'Please enter your password.'));
 
   const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
   if (error) {
@@ -285,34 +364,62 @@ export async function signInWithEmail(email, password) {
         pendingOtpEmail: cleanEmail,
         pendingOtpPassword: password,
       });
-      throw new Error('Tu correo aún no ha sido confirmado. Ingresa el código enviado a tu correo.');
+      throw new Error(
+        tr(
+          'Tu correo aún no ha sido confirmado. Ingresa el código enviado a tu correo.',
+          'Your email is not confirmed yet. Enter the verification code sent to your inbox.'
+        )
+      );
     }
-    throw new Error(toFriendlySpanishError(error, 'No se pudo iniciar sesión.'));
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo iniciar sesión.', 'Could not sign in.'))
+    );
   }
-  await handleSessionChange(data.session);
+  await enqueueSessionChange(data.session, { authEvent: 'SIGNED_IN' });
 }
 
-export async function signUpWithEmail({ fullName, email, password, manualLocation, babies, inviteCode }) {
+export async function signUpWithEmail({
+  fullName,
+  email,
+  password,
+  manualLocation,
+  babies,
+  inviteCode,
+  usePartnerInvite = false,
+}) {
   const cleanName = String(fullName || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanLocation = String(manualLocation || '').trim();
   const cleanInvite = normalizeInviteCode(inviteCode || '');
 
-  if (cleanName.length < 2) throw new Error('Ingresa tu nombre completo válido.');
-  if (!isValidEmail(cleanEmail)) throw new Error('El correo electrónico no tiene un formato válido.');
-  if (String(password || '').length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
+  if (cleanName.length < 2) {
+    throw new Error(tr('Ingresa tu nombre completo válido.', 'Please enter your valid full name.'));
+  }
+  if (!isValidEmail(cleanEmail)) {
+    throw new Error(tr('El correo electrónico no tiene un formato válido.', 'The email address format is invalid.'));
+  }
+  if (String(password || '').length < 6) {
+    throw new Error(tr('La contraseña debe tener al menos 6 caracteres.', 'Password must be at least 6 characters.'));
+  }
+  if (usePartnerInvite && !cleanInvite) {
+    throw new Error(tr('Ingresa el código de invitación de tu pareja.', "Enter your partner's invite code."));
+  }
 
-  const normalizedBabies = normalizeFamilyBabies(babies);
-  if (!cleanInvite) {
-    if (!isValidCity(cleanLocation)) throw new Error('Selecciona una ciudad real de la lista desplegable.');
-    if (!normalizedBabies.length) throw new Error('Selecciona la fecha de nacimiento de tu bebé.');
+  const normalizedBabies = usePartnerInvite || cleanInvite ? [] : normalizeFamilyBabies(babies);
+  if (!usePartnerInvite && !cleanInvite) {
+    if (!isValidCity(cleanLocation)) {
+      throw new Error(tr('Selecciona una ciudad real de la lista desplegable.', 'Select a real city from the dropdown list.'));
+    }
+    if (!normalizedBabies.length) {
+      throw new Error(tr('Selecciona la fecha de nacimiento de tu bebé.', "Select your baby's birth date."));
+    }
   }
 
   const fallbackDate = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10);
   const effectiveBirthDate = resolveEffectiveBabyBirthDate(normalizedBabies, fallbackDate);
   const finalBabies = normalizedBabies.length
     ? normalizedBabies
-    : [{ id: 'baby-1', name: 'Mi bebé', birth_date: effectiveBirthDate }];
+    : [{ id: 'baby-1', name: tr('Mi bebé', 'My baby'), birth_date: effectiveBirthDate }];
 
   const { data, error } = await supabase.auth.signUp({
     email: cleanEmail,
@@ -328,10 +435,23 @@ export async function signUpWithEmail({ fullName, email, password, manualLocatio
     },
   });
 
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo crear la cuenta.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo crear la cuenta.', 'Could not create account.'))
+    );
+  }
+
+  if (data?.user && (!data.user.identities || data.user.identities.length === 0)) {
+    throw new Error(
+      tr(
+        'Ya existe una cuenta registrada con este correo electrónico. Inicia sesión.',
+        'An account is already registered with this email address. Please sign in.'
+      )
+    );
+  }
 
   if (data.session) {
-    await handleSessionChange(data.session);
+    await enqueueSessionChange(data.session, { authEvent: 'SIGNED_IN' });
   } else {
     patchState({
       authStatus: 'pending_otp',
@@ -344,14 +464,22 @@ export async function signUpWithEmail({ fullName, email, password, manualLocatio
 export async function verifySignupOtp(email, token) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanCode = String(token || '').trim();
-  if (cleanCode.length < 6) throw new Error('Ingresa el código de 6 dígitos enviado a tu correo.');
+  if (cleanCode.length < 6) {
+    throw new Error(
+      tr('Ingresa el código de 6 dígitos enviado a tu correo.', 'Enter the 6-digit code sent to your email.')
+    );
+  }
   const { data, error } = await supabase.auth.verifyOtp({
     email: cleanEmail,
     token: cleanCode,
     type: 'signup',
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'Código de verificación inválido.'));
-  await handleSessionChange(data.session);
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('Código de verificación inválido.', 'Invalid verification code.'))
+    );
+  }
+  await enqueueSessionChange(data.session, { authEvent: 'SIGNED_IN' });
 }
 
 export async function resendSignupOtp(email) {
@@ -359,13 +487,20 @@ export async function resendSignupOtp(email) {
     type: 'signup',
     email: String(email || '').trim().toLowerCase(),
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo reenviar el correo.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo reenviar el correo.', 'Could not resend the verification email.'))
+    );
+  }
 }
 
 export async function signInWithGoogle() {
   if (window.location.protocol === 'file:') {
     throw new Error(
-      'Google no permite redirecciones desde archivos locales (file://). Abre Wawitapp Web con "Abrir Wawitapp Web local.bat" (http://localhost:3000/) o desde GitHub Pages.'
+      tr(
+        'Google no permite redirecciones desde archivos locales (file://). Abre Wawitapp Web con "Abrir Wawitapp Web local.bat" (http://localhost:3000/) o desde GitHub Pages.',
+        'Google does not allow OAuth redirects from local files (file://). Open Wawitapp Web via http://localhost:3000/ or GitHub Pages.'
+      )
     );
   }
   const redirectTo = new URL('./', window.location.href).href;
@@ -376,58 +511,113 @@ export async function signInWithGoogle() {
       queryParams: { prompt: 'select_account' },
     },
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo iniciar sesión con Google.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo iniciar sesión con Google.', 'Could not sign in with Google.'))
+    );
+  }
 }
 
 export async function sendPasswordReset(email) {
   const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!isValidEmail(cleanEmail)) throw new Error('Ingresa un correo electrónico con formato válido.');
+  if (!isValidEmail(cleanEmail)) {
+    throw new Error(tr('Ingresa un correo electrónico con formato válido.', 'Enter a valid email address.'));
+  }
   const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo enviar el correo de recuperación.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo enviar el correo de recuperación.', 'Could not send recovery email.'))
+    );
+  }
 }
 
 export async function verifyRecoveryOtpAndSetPassword(email, code, newPassword) {
   const cleanEmail = String(email || '').trim().toLowerCase();
-  if (String(code || '').trim().length < 6) throw new Error('Ingresa el código de 6 dígitos recibido en tu correo.');
-  if (String(newPassword || '').length < 6) throw new Error('La nueva contraseña debe tener al menos 6 caracteres.');
+  if (String(code || '').trim().length < 6) {
+    throw new Error(tr('Ingresa el código de 6 dígitos recibido en tu correo.', 'Enter the 6-digit code sent to your email.'));
+  }
+  if (String(newPassword || '').length < 6) {
+    throw new Error(tr('La nueva contraseña debe tener al menos 6 caracteres.', 'New password must be at least 6 characters.'));
+  }
 
   const { error: otpError } = await supabase.auth.verifyOtp({
     email: cleanEmail,
     token: String(code).trim(),
     type: 'recovery',
   });
-  if (otpError) throw new Error(toFriendlySpanishError(otpError, 'Código de recuperación inválido.'));
+  if (otpError) {
+    throw new Error(
+      toFriendlySpanishError(otpError, tr('Código de recuperación inválido.', 'Invalid recovery code.'))
+    );
+  }
 
   const { error: updError } = await supabase.auth.updateUser({ password: newPassword });
-  if (updError) throw new Error(toFriendlySpanishError(updError, 'No se pudo actualizar la contraseña.'));
+  if (updError) {
+    throw new Error(
+      toFriendlySpanishError(updError, tr('No se pudo actualizar la contraseña.', 'Could not update password.'))
+    );
+  }
 
   const { data } = await supabase.auth.getSession();
-  await handleSessionChange(data.session);
+  await enqueueSessionChange(data.session, { authEvent: 'SIGNED_IN' });
 }
 
-export async function completeUserProfile({ fullName, manualLocation, babies, inviteCode }) {
+export async function completeUserProfile({
+  fullName,
+  manualLocation,
+  babies,
+  inviteCode,
+  usePartnerInvite = false,
+}) {
   const { data: userData } = await supabase.auth.getUser();
   const user = userData?.user;
-  if (!user) throw new Error('Sesión expirada. Vuelve a iniciar sesión.');
+  if (!user) throw new Error(tr('Sesión expirada. Vuelve a iniciar sesión.', 'Session expired. Please sign in again.'));
 
   const cleanName = String(fullName || '').trim();
   const cleanLocation = String(manualLocation || '').trim();
   const cleanInvite = normalizeInviteCode(inviteCode || '');
-  if (cleanName.length < 2) throw new Error('Ingresa tu nombre completo.');
+  if (cleanName.length < 2) {
+    throw new Error(tr('Ingresa tu nombre completo.', 'Enter your full name.'));
+  }
+  if (usePartnerInvite && !cleanInvite) {
+    throw new Error(tr('Ingresa el código de invitación de tu pareja.', "Enter your partner's invite code."));
+  }
 
-  const normalizedBabies = normalizeFamilyBabies(babies);
-  if (!cleanInvite) {
-    if (!isValidCity(cleanLocation)) throw new Error('Selecciona una ciudad real de la lista desplegable.');
-    if (!normalizedBabies.length) throw new Error('Registra al menos un bebé con su fecha de nacimiento.');
+  const normalizedBabies = usePartnerInvite || cleanInvite ? [] : normalizeFamilyBabies(babies);
+  if (!usePartnerInvite && !cleanInvite) {
+    if (!isValidCity(cleanLocation)) {
+      throw new Error(tr('Selecciona una ciudad real de la lista desplegable.', 'Select a real city from the dropdown list.'));
+    }
+    if (!normalizedBabies.length) {
+      throw new Error(tr('Registra al menos un bebé con su fecha de nacimiento.', 'Register at least one baby with their birth date.'));
+    }
+  }
+
+  const hint = state.needsProfileHint;
+  if (cleanInvite) {
+    const { data: validation, error: valErr } = await supabase.rpc('validate_family_invite_code', {
+      p_invite_code: cleanInvite,
+      p_email: hint?.email || user.email || '',
+    });
+    if (valErr) {
+      throw new Error(
+        toFriendlySpanishError(valErr, tr('No se pudo validar el código de invitación.', 'Could not validate the invite code.'))
+      );
+    }
+    if (validation && validation.valid === false) {
+      throw new Error(
+        validation.message ||
+          tr('El código de invitación no es válido o ya expiró.', 'The invite code is invalid or expired.')
+      );
+    }
   }
 
   const fallbackDate = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10);
   const effectiveBirthDate = resolveEffectiveBabyBirthDate(normalizedBabies, fallbackDate);
   const finalBabies = normalizedBabies.length
     ? normalizedBabies
-    : [{ id: 'baby-1', name: 'Mi bebé', birth_date: effectiveBirthDate }];
+    : [{ id: 'baby-1', name: tr('Mi bebé', 'My baby'), birth_date: effectiveBirthDate }];
 
-  const hint = state.needsProfileHint;
   const { data, error } = await supabase.rpc('bootstrap_user_profile_and_family_v2', {
     p_full_name: cleanName,
     p_email: hint?.email || user.email || '',
@@ -438,22 +628,31 @@ export async function completeUserProfile({ fullName, manualLocation, babies, in
     p_babies: finalBabies,
   });
 
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo guardar tu perfil.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo guardar tu perfil.', 'Could not save your profile.')));
+  }
   const profile = unwrapSingle(data);
-  if (!profile) throw new Error('No se recibió el perfil desde el servidor.');
+  if (!profile) {
+    throw new Error(tr('No se recibió el perfil desde el servidor.', 'No profile was returned from the server.'));
+  }
   applyAuthenticatedProfile(profile);
   await refreshAllAuthenticatedData();
   startRealtime();
+  notifyLoginEmail(user.app_metadata?.provider || 'email');
 }
 
 export async function updateFamilyAndProfile({ fullName, familyName, manualLocation, babies }) {
   const cleanName = String(fullName || '').trim();
   const cleanLocation = String(manualLocation || '').trim();
-  if (!cleanName) throw new Error('El nombre no puede estar vacío.');
-  if (!isValidCity(cleanLocation)) throw new Error('Selecciona una ciudad válida de la lista desplegable.');
+  if (!cleanName) throw new Error(tr('El nombre no puede estar vacío.', 'Name cannot be empty.'));
+  if (!isValidCity(cleanLocation)) {
+    throw new Error(tr('Selecciona una ciudad válida de la lista desplegable.', 'Select a valid city from the dropdown list.'));
+  }
 
   const normalizedBabies = normalizeFamilyBabies(babies);
-  if (!normalizedBabies.length) throw new Error('Debes mantener al menos un bebé registrado.');
+  if (!normalizedBabies.length) {
+    throw new Error(tr('Debes mantener al menos un bebé registrado.', 'You must keep at least one registered baby.'));
+  }
   const effectiveBirthDate = resolveEffectiveBabyBirthDate(normalizedBabies);
 
   const { data, error } = await supabase.rpc('update_family_and_profile_v2', {
@@ -463,7 +662,9 @@ export async function updateFamilyAndProfile({ fullName, familyName, manualLocat
     p_baby_birth_date: effectiveBirthDate,
     p_babies: normalizedBabies,
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo actualizar el perfil.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo actualizar el perfil.', 'Could not update profile.')));
+  }
   const updated = unwrapSingle(data);
   if (updated) {
     applyAuthenticatedProfile(updated);
@@ -473,7 +674,9 @@ export async function updateFamilyAndProfile({ fullName, familyName, manualLocat
 
 export async function leaveCurrentFamily() {
   const { data, error } = await supabase.rpc('leave_current_family');
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo salir de la familia.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo salir de la familia.', 'Could not leave household.')));
+  }
   const dto = unwrapSingle(data);
   const { data: userData } = await supabase.auth.getUser();
   stopRealtime();
@@ -491,6 +694,9 @@ export async function leaveCurrentFamily() {
 }
 
 export async function signOut() {
+  const uid = state.currentUser?.id;
+  if (uid) markSessionEmailNotified(uid, true);
+  pendingOAuthLoginNotification = false;
   stopRealtime();
   await supabase.auth.signOut();
   clearCachedState();
@@ -514,7 +720,9 @@ export async function refreshPosts() {
     supabase.from('community_comment_likes').select('*').eq('user_id', userId),
   ]);
 
-  if (postsRes.error) throw new Error(toFriendlySpanishError(postsRes.error, 'No se pudo cargar el muro.'));
+  if (postsRes.error) {
+    throw new Error(toFriendlySpanishError(postsRes.error, tr('No se pudo cargar el muro.', 'Could not load community wall.')));
+  }
 
   const likedPosts = new Set((postLikesRes.data || []).map((l) => l.post_id));
   const likedComments = new Set((commentLikesRes.data || []).map((l) => l.comment_id));
@@ -550,7 +758,9 @@ export async function refreshPosts() {
 export async function publishPost(content, audience = 'PUBLIC') {
   const user = state.currentUser;
   const trimmed = String(content || '').trim();
-  if (!user || !trimmed) throw new Error('Escribe un mensaje antes de publicar.');
+  if (!user || !trimmed) {
+    throw new Error(tr('Escribe un mensaje antes de publicar.', 'Write a message before posting.'));
+  }
 
   const { error } = await supabase.from('community_posts').insert({
     author_id: user.id,
@@ -561,13 +771,17 @@ export async function publishPost(content, audience = 'PUBLIC') {
     manual_location: user.manual_location || '',
     content: trimmed,
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo publicar tu mensaje.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo publicar tu mensaje.', 'Could not publish your post.')));
+  }
   await refreshPosts();
 }
 
 export async function updatePost(postId, newContent, newAudience) {
   const trimmed = String(newContent || '').trim();
-  if (!trimmed) throw new Error('Escribe un mensaje válido antes de guardar.');
+  if (!trimmed) {
+    throw new Error(tr('Escribe un mensaje válido antes de guardar.', 'Write a valid message before saving.'));
+  }
 
   const { error } = await supabase
     .from('community_posts')
@@ -577,13 +791,17 @@ export async function updatePost(postId, newContent, newAudience) {
       edited_at: new Date().toISOString(),
     })
     .eq('id', postId);
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo actualizar la publicación.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo actualizar la publicación.', 'Could not update the post.')));
+  }
   await refreshPosts();
 }
 
 export async function deletePost(postId) {
   const { error } = await supabase.from('community_posts').delete().eq('id', postId);
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar la publicación.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo eliminar la publicación.', 'Could not delete the post.')));
+  }
   patchState({ posts: state.posts.filter((p) => p.id !== postId) });
 }
 
@@ -625,7 +843,9 @@ export async function addComment(postId, content) {
     author_name: user.full_name,
     content: trimmed,
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo enviar el comentario.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo enviar el comentario.', 'Could not post comment.')));
+  }
   await refreshPosts();
 }
 
@@ -675,7 +895,9 @@ export async function deleteComment(postId, commentId) {
     .delete()
     .eq('id', commentId)
     .eq('author_id', user.id);
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar el comentario.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo eliminar el comentario.', 'Could not delete comment.')));
+  }
   await refreshPosts();
 }
 
@@ -690,7 +912,9 @@ async function uploadImageToDonationsBucket(userId, file, prefix = '') {
     cacheControl: '31536000',
     upsert: true,
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo subir la fotografía.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo subir la fotografía.', 'Could not upload photo.')));
+  }
   const { data } = supabase.storage.from('donations-images').getPublicUrl(path);
   return data.publicUrl;
 }
@@ -700,7 +924,11 @@ export async function refreshDonations() {
     supabase.from('donations').select('*').order('created_at', { ascending: false }),
     supabase.from('donation_requests').select('*').order('created_at', { ascending: false }),
   ]);
-  if (donRes.error) throw new Error(toFriendlySpanishError(donRes.error, 'No se pudieron cargar las donaciones.'));
+  if (donRes.error) {
+    throw new Error(
+      toFriendlySpanishError(donRes.error, tr('No se pudieron cargar las donaciones.', 'Could not load donations.'))
+    );
+  }
 
   patchState({
     donations: (donRes.data || []).map((d) => ({ ...d, relativeTime: formatRelativeTime(d.created_at) })),
@@ -710,9 +938,15 @@ export async function refreshDonations() {
 
 export async function publishDonation({ title, description, category, quantity, imageFile }) {
   const user = state.currentUser;
-  if (!user) throw new Error('Debes iniciar sesión.');
-  if (!String(title || '').trim()) throw new Error('Escribe un título para la donación.');
-  if (!String(description || '').trim()) throw new Error('Describe brevemente el estado del artículo.');
+  if (!user) throw new Error(tr('Debes iniciar sesión.', 'Please sign in first.'));
+  if (!String(title || '').trim()) {
+    throw new Error(tr('Escribe un título para la donación.', 'Enter a title for the donation.'));
+  }
+  if (!String(description || '').trim()) {
+    throw new Error(
+      tr('Describe brevemente el estado del artículo.', 'Briefly describe the item condition.')
+    );
+  }
 
   const imageUrl = await uploadImageToDonationsBucket(user.id, imageFile, 'donation_');
   const safeQty = Math.min(99, Math.max(1, Number(quantity) || 1));
@@ -729,20 +963,34 @@ export async function publishDonation({ title, description, category, quantity, 
     status: 'AVAILABLE',
     quantity: safeQty,
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo publicar la donación.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo publicar la donación.', 'Could not publish donation.'))
+    );
+  }
   await refreshDonations();
 }
 
 export async function requestDonation(donation) {
   const user = state.currentUser;
-  if (!user) throw new Error('Inicia sesión primero.');
+  if (!user) throw new Error(tr('Inicia sesión primero.', 'Sign in first.'));
   if (!canRequestDonations(user.baby_birth_date)) {
     throw new Error(
-      'Modo Histórico activo (bebé ≥ 36 meses): Ya no puedes solicitar donaciones, pero puedes seguir donando artículos.'
+      tr(
+        'Modo Histórico activo (bebé ≥ 36 meses): Ya no puedes solicitar donaciones, pero puedes seguir donando artículos.',
+        'Historical Mode active (baby ≥ 36 months): You can no longer request items, but you can keep donating.'
+      )
     );
   }
   const belongsToHouse = donation.donor_id === user.id || (user.family_id && donation.family_id === user.family_id);
-  if (belongsToHouse) throw new Error('No puedes solicitar una donación publicada por tu propio hogar.');
+  if (belongsToHouse) {
+    throw new Error(
+      tr(
+        'No puedes solicitar una donación publicada por tu propio hogar.',
+        'You cannot request a donation published by your own household.'
+      )
+    );
+  }
 
   const payload = {
     donation_id: donation.id,
@@ -771,7 +1019,9 @@ export async function acceptDonationRequest(donationId, requesterId = null, requ
   if (requesterId) params.p_requester_id = requesterId;
   if (requestId) params.p_request_id = requestId;
   const { error } = await supabase.rpc('accept_donation_request', params);
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo aceptar la solicitud.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo aceptar la solicitud.', 'Could not accept request.')));
+  }
   await Promise.all([refreshDonations(), refreshConversations()]);
 }
 
@@ -780,13 +1030,19 @@ export async function republishDonation(donationId, quantity = 1) {
     p_donation_id: donationId,
     p_quantity: Math.min(99, Math.max(1, Number(quantity) || 1)),
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo volver a publicar el artículo.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo volver a publicar el artículo.', 'Could not republish item.'))
+    );
+  }
   await refreshDonations();
 }
 
 export async function deleteDonation(donation) {
   const { error } = await supabase.from('donations').delete().eq('id', donation.id);
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar la donación.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo eliminar la donación.', 'Could not delete donation.')));
+  }
   patchState({ donations: state.donations.filter((d) => d.id !== donation.id) });
 }
 
@@ -837,8 +1093,12 @@ export async function refreshForums() {
 export async function createForumThread({ categoryId, title, body, imageFile }) {
   const user = state.currentUser;
   if (!user) return;
-  if (!String(title || '').trim()) throw new Error('Escribe un título para publicar el hilo.');
-  if (!String(body || '').trim()) throw new Error('Escribe el contenido del tema.');
+  if (!String(title || '').trim()) {
+    throw new Error(tr('Escribe un título para publicar el hilo.', 'Enter a title to post the thread.'));
+  }
+  if (!String(body || '').trim()) {
+    throw new Error(tr('Escribe el contenido del tema.', 'Enter the thread content.'));
+  }
 
   const imageUrl = await uploadImageToDonationsBucket(user.id, imageFile, 'forum_');
   const { error } = await supabase.from('forum_threads').insert({
@@ -850,7 +1110,7 @@ export async function createForumThread({ categoryId, title, body, imageFile }) 
     is_recipe: categoryId === 'RECETAS',
     image_url: imageUrl,
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo crear el hilo.'));
+  if (error) throw new Error(toFriendlySpanishError(error, tr('No se pudo crear el hilo.', 'Could not create thread.')));
   await refreshForums();
 }
 
@@ -962,15 +1222,70 @@ export async function deleteForumThread(threadId) {
   const user = state.currentUser;
   if (!user) return;
   const { error } = await supabase.from('forum_threads').delete().eq('id', threadId).eq('author_id', user.id);
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar el tema.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo eliminar el tema.', 'Could not delete thread.')));
+  }
   patchState({ threads: state.threads.filter((t) => t.id !== threadId) });
+}
+
+export async function updateForumThread(threadId, newTitle, newBody) {
+  const user = state.currentUser;
+  if (!user) return;
+  const cleanTitle = String(newTitle || '').trim();
+  const cleanBody = String(newBody || '').trim();
+  if (cleanTitle.length < 3 || cleanBody.length < 3) {
+    throw new Error(
+      tr(
+        'El título y contenido deben tener al menos 3 caracteres.',
+        'Title and content must be at least 3 characters.'
+      )
+    );
+  }
+  const { error } = await supabase
+    .from('forum_threads')
+    .update({
+      title: cleanTitle,
+      body: cleanBody,
+      edited_at: new Date().toISOString(),
+    })
+    .eq('id', threadId)
+    .eq('author_id', user.id);
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo editar el tema.', 'Could not edit thread.')));
+  }
+  await refreshForums();
+}
+
+export async function updateForumReply(replyId, newContent) {
+  const user = state.currentUser;
+  if (!user) return;
+  const cleanContent = String(newContent || '').trim();
+  if (!cleanContent) {
+    throw new Error(tr('Escribe un comentario antes de guardar.', 'Write a comment before saving.'));
+  }
+  const { error } = await supabase
+    .from('forum_replies')
+    .update({
+      content: cleanContent,
+      edited_at: new Date().toISOString(),
+    })
+    .eq('id', replyId)
+    .eq('author_id', user.id);
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo editar la respuesta.', 'Could not edit reply.'))
+    );
+  }
+  await refreshForums();
 }
 
 export async function deleteForumReply(replyId) {
   const user = state.currentUser;
   if (!user) return;
   const { error } = await supabase.from('forum_replies').delete().eq('id', replyId).eq('author_id', user.id);
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo eliminar la respuesta.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo eliminar la respuesta.', 'Could not delete reply.')));
+  }
   await refreshForums();
 }
 
@@ -981,6 +1296,7 @@ function mapConversation(dto, user) {
     ...dto,
     contactName: isMySideDonor ? dto.requester_name : dto.donor_name,
     otherFamilyId: isMySideDonor ? dto.requester_family_id : dto.donor_family_id,
+    otherUserId: isMySideDonor ? dto.requester_id : dto.donor_id,
     isFriendFamilyChat: dto.room_type === 'FAMILY_CHAT',
     formattedTime: formatChatTime(dto.updated_at),
   };
@@ -990,7 +1306,11 @@ export async function refreshConversations() {
   const user = state.currentUser;
   if (!user) return;
   const { data, error } = await supabase.from('chat_rooms').select('*').order('updated_at', { ascending: false });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudieron cargar tus mensajes.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudieron cargar tus mensajes.', 'Could not load your messages.'))
+    );
+  }
   patchState({ conversations: (data || []).map((dto) => mapConversation(dto, user)) });
 }
 
@@ -1002,7 +1322,11 @@ export async function loadRoomMessages(roomId) {
     .select('*')
     .eq('room_id', roomId)
     .order('created_at', { ascending: true });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudieron cargar los mensajes.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudieron cargar los mensajes.', 'Could not load messages.'))
+    );
+  }
 
   const mapped = (data || []).map((m) => ({
     ...m,
@@ -1073,16 +1397,21 @@ export async function restoreChatRoom(roomId) {
 
 export async function openOrCreateDonationChat(donation) {
   const user = state.currentUser;
-  if (!user) throw new Error('Debes iniciar sesión.');
+  if (!user) throw new Error(tr('Debes iniciar sesión.', 'Please sign in first.'));
   if (!canRequestDonations(user.baby_birth_date)) {
-    throw new Error('Modo Histórico activo (≥ 36 meses): No puedes solicitar donaciones.');
+    throw new Error(
+      tr(
+        'Modo Histórico activo (≥ 36 meses): No puedes solicitar donaciones.',
+        'Historical Mode active (≥ 36 months): You cannot request donations.'
+      )
+    );
   }
   const { data, error } = await supabase.rpc('get_or_create_donation_chat_room', {
     p_donation_id: donation.id,
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo iniciar el chat.'));
+  if (error) throw new Error(toFriendlySpanishError(error, tr('No se pudo iniciar el chat.', 'Could not start chat.')));
   const room = unwrapSingle(data);
-  if (!room) throw new Error('No se pudo abrir la sala de chat.');
+  if (!room) throw new Error(tr('No se pudo abrir la sala de chat.', 'Could not open chat room.'));
   await refreshConversations();
   patchState({ activeTab: 'chat', activeRoomId: room.id, modal: null });
   await loadRoomMessages(room.id);
@@ -1092,9 +1421,13 @@ export async function openOrCreateFriendChat(friendFamilyId) {
   const { data, error } = await supabase.rpc('get_or_create_friend_chat_room', {
     p_friend_family_id: friendFamilyId,
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo abrir el chat de amistad.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo abrir el chat de amistad.', 'Could not open friend chat.'))
+    );
+  }
   const room = unwrapSingle(data);
-  if (!room) throw new Error('No se pudo abrir la sala de chat.');
+  if (!room) throw new Error(tr('No se pudo abrir la sala de chat.', 'Could not open chat room.'));
   await refreshConversations();
   patchState({ activeTab: 'chat', activeRoomId: room.id, modal: null });
   await loadRoomMessages(room.id);
@@ -1176,7 +1509,9 @@ export async function acceptFamilyInvitation(inviteCode) {
 
 export async function searchFamiliesDirectory(query = '') {
   const { data, error } = await supabase.rpc('search_families', { p_query: String(query || '').trim() });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo buscar familias.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo buscar familias.', 'Could not search families.')));
+  }
   const mapped = (data || []).map((item) => ({
     ...item,
     displayName: formatFriendshipDisplayName(item.member_names, item.family_name),
@@ -1187,7 +1522,9 @@ export async function searchFamiliesDirectory(query = '') {
 
 export async function sendFriendRequest(targetFamilyId) {
   const { error } = await supabase.rpc('send_family_friend_request', { p_target_family_id: targetFamilyId });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo enviar la solicitud.'));
+  if (error) {
+    throw new Error(toFriendlySpanishError(error, tr('No se pudo enviar la solicitud.', 'Could not send request.')));
+  }
   await refreshFamilySocial();
   if (state.familySearchQuery !== null) await searchFamiliesDirectory(state.familySearchQuery);
   if (state.selectedFamilyProfile?.family_id === targetFamilyId) {
@@ -1200,7 +1537,11 @@ export async function respondFriendRequest(friendshipId, accept) {
     p_friendship_id: friendshipId,
     p_accept: Boolean(accept),
   });
-  if (error) throw new Error(toFriendlySpanishError(error, 'No se pudo procesar la respuesta.'));
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo procesar la respuesta.', 'Could not process response.'))
+    );
+  }
   await refreshFamilySocial();
   await searchFamiliesDirectory(state.familySearchQuery || '');
   if (state.selectedFamilyProfile?.family_id) {
@@ -1213,9 +1554,15 @@ export async function loadFamilyPublicProfile(targetFamilyId) {
   const { data: sumRows, error: sumErr } = await supabase.rpc('get_family_public_summary', {
     p_target_family_id: targetFamilyId,
   });
-  if (sumErr) throw new Error(toFriendlySpanishError(sumErr, 'No se pudo cargar el perfil familiar.'));
+  if (sumErr) {
+    throw new Error(
+      toFriendlySpanishError(sumErr, tr('No se pudo cargar el perfil familiar.', 'Could not load family profile.'))
+    );
+  }
   const summary = unwrapSingle(sumRows);
-  if (!summary) throw new Error('No se encontró el perfil de esta familia.');
+  if (!summary) {
+    throw new Error(tr('No se encontró el perfil de esta familia.', 'Family profile not found.'));
+  }
 
   const [donRes, postRes] = await Promise.all([
     supabase.from('donations').select('*').eq('family_id', targetFamilyId).order('created_at', { ascending: false }),
@@ -1320,4 +1667,132 @@ export async function clearAllNotifications() {
   if (!userId) return;
   patchState({ notifications: [] });
   await supabase.from('user_notifications').delete().eq('recipient_user_id', userId);
+}
+
+// ==================== MODERATION & SAFETY ====================
+export async function refreshBlocks() {
+  const userId = state.currentUser?.id;
+  if (!userId) {
+    patchState({ blockedEntries: [], blockedUserIds: [], blockedFamilyIds: [] });
+    return;
+  }
+  const { data, error } = await supabase
+    .from('user_blocks')
+    .select('*')
+    .eq('blocker_user_id', userId)
+    .order('created_at', { ascending: false });
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(
+        error,
+        tr('No se pudo cargar tu lista de bloqueos.', 'Could not load your blocked list.')
+      )
+    );
+  }
+  const entries = (data || []).map((row) => ({
+    ...row,
+    displayName: (row.blocked_display_name || '').trim() || tr('Usuario', 'User'),
+  }));
+  const blockedUserIds = Array.from(new Set(entries.map((e) => e.blocked_user_id).filter(Boolean)));
+  const blockedFamilyIds = Array.from(new Set(entries.map((e) => e.blocked_family_id).filter(Boolean)));
+  patchState({ blockedEntries: entries, blockedUserIds, blockedFamilyIds });
+}
+
+export async function blockUserOrFamily({ targetUserId = null, targetFamilyId = null, displayName = '' }) {
+  const me = state.currentUser;
+  if (!me) throw new Error(tr('Sesión expirada.', 'Session expired.'));
+  if (
+    (targetUserId && targetUserId === me.id) ||
+    (targetFamilyId && me.family_id && targetFamilyId === me.family_id)
+  ) {
+    throw new Error(
+      tr(
+        'No puedes bloquear tu propia cuenta ni a tu hogar.',
+        'You cannot block your own account or household.'
+      )
+    );
+  }
+
+  const { error } = await supabase.rpc('block_user_or_family', {
+    p_target_user_id: targetUserId || null,
+    p_target_family_id: targetFamilyId || null,
+    p_display_name: String(displayName || '').trim(),
+  });
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo bloquear a este usuario.', 'Could not block this user.'))
+    );
+  }
+
+  await refreshBlocks();
+
+  // Close active room / profile modal if it belongs to the newly blocked target
+  const activeRoom = state.conversations.find((c) => c.id === state.activeRoomId);
+  if (
+    activeRoom &&
+    ((targetFamilyId && activeRoom.otherFamilyId === targetFamilyId) ||
+      (targetUserId && (activeRoom.donor_id === targetUserId || activeRoom.requester_id === targetUserId)))
+  ) {
+    patchState({ activeRoomId: null });
+  }
+  if (
+    state.selectedFamilyProfile &&
+    targetFamilyId &&
+    state.selectedFamilyProfile.family_id === targetFamilyId
+  ) {
+    patchState({ selectedFamilyProfile: null, modal: null });
+  }
+}
+
+export async function unblockTarget({ blockedUserId = null, blockedFamilyId = null }) {
+  const { error } = await supabase.rpc('unblock_target', {
+    p_blocked_user_id: blockedUserId || null,
+    p_blocked_family_id: blockedFamilyId || null,
+  });
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo desbloquear.', 'Could not unblock user.'))
+    );
+  }
+  await Promise.allSettled([
+    refreshBlocks(),
+    refreshFamilySocial(),
+    refreshPosts(),
+    refreshDonations(),
+    refreshForums(),
+    refreshConversations(),
+  ]);
+}
+
+export async function submitContentReport({
+  targetType,
+  targetId,
+  reportedUserId = null,
+  reportedFamilyId = null,
+  targetPreview = '',
+  reason,
+  details = '',
+}) {
+  const me = state.currentUser;
+  if (!me) throw new Error(tr('Sesión expirada.', 'Session expired.'));
+  const cleanReason = String(reason || '').trim();
+  if (!cleanReason) {
+    throw new Error(tr('Selecciona un motivo para la denuncia.', 'Select a report reason.'));
+  }
+
+  const { error } = await supabase.from('content_reports').insert({
+    reporter_user_id: me.id,
+    target_type: targetType,
+    target_id: targetId,
+    reported_user_id: reportedUserId && reportedUserId !== me.id ? reportedUserId : null,
+    reported_family_id: reportedFamilyId || null,
+    target_preview: String(targetPreview || '').trim().slice(0, 240),
+    reason: cleanReason,
+    details: String(details || '').trim().slice(0, 600) || null,
+  });
+  if (error) {
+    throw new Error(
+      toFriendlySpanishError(error, tr('No se pudo enviar tu denuncia.', 'Could not submit your report.'))
+    );
+  }
 }

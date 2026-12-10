@@ -1,4 +1,5 @@
 import { initAuth, loadRoomMessages, searchFamiliesDirectory } from './api.js';
+import { tr } from './i18n.js';
 import { closeModal, openModal, patchState, showToast, state, subscribe } from './state.js';
 import { renderAvatar } from './ui.js';
 import { escapeHtml } from './utils.js';
@@ -15,6 +16,8 @@ import {
   bindForumModals,
   bindForumsEvents,
   renderCreateForumThreadModal,
+  renderEditForumReplyModal,
+  renderEditForumThreadModal,
   renderForumsView,
 } from './views/forumsView.js';
 import { bindUnauthenticatedEvents, renderUnauthenticatedExperience } from './views/landingAndAuth.js';
@@ -26,21 +29,53 @@ import {
   renderProfileView,
 } from './views/profileView.js';
 import {
+  bindModerationTriggers,
   bindSocialModals,
+  renderBlockConfirmModal,
+  renderBlockedUsersModal,
   renderEditPostModal,
   renderFamilyProfileModal,
   renderFriendsModal,
   renderHouseholdModal,
+  renderLanguagePickerModal,
   renderNotificationsModal,
+  renderReportContentModal,
 } from './views/socialModals.js';
 
-const TABS = [
-  { id: 'donations', label: 'Donaciones', icon: 'volunteer_activism', topTitle: 'Donaciones Solidarias' },
-  { id: 'community', label: 'Comunidad', icon: 'groups', topTitle: 'Comunidad Wawitapp' },
-  { id: 'forums', label: 'Foros', icon: 'forum', topTitle: 'Foros de Apoyo' },
-  { id: 'chat', label: 'Mensajes', icon: 'chat_bubble', topTitle: 'Mensajes' },
-  { id: 'profile', label: 'Perfil', icon: 'person', topTitle: 'Mi Perfil' },
-];
+function getTabs() {
+  return [
+    {
+      id: 'donations',
+      label: tr('Donaciones', 'Donations'),
+      icon: 'volunteer_activism',
+      topTitle: tr('Donaciones Solidarias', 'Solidarity Donations'),
+    },
+    {
+      id: 'community',
+      label: tr('Comunidad', 'Community'),
+      icon: 'groups',
+      topTitle: tr('Comunidad Wawitapp', 'Wawitapp Community'),
+    },
+    {
+      id: 'forums',
+      label: tr('Foros', 'Forums'),
+      icon: 'forum',
+      topTitle: tr('Foros de Apoyo', 'Support Forums'),
+    },
+    {
+      id: 'chat',
+      label: tr('Mensajes', 'Messages'),
+      icon: 'chat_bubble',
+      topTitle: tr('Mensajes', 'Messages'),
+    },
+    {
+      id: 'profile',
+      label: tr('Perfil', 'Profile'),
+      icon: 'person',
+      topTitle: tr('Mi Perfil', 'My Profile'),
+    },
+  ];
+}
 
 function renderModal() {
   const modalRoot = document.getElementById('modal-root');
@@ -60,6 +95,12 @@ function renderModal() {
     case 'create_forum_thread':
       html = renderCreateForumThreadModal();
       break;
+    case 'edit_forum_thread':
+      html = renderEditForumThreadModal(state.modal.data);
+      break;
+    case 'edit_forum_reply':
+      html = renderEditForumReplyModal(state.modal.data);
+      break;
     case 'edit_post':
       html = renderEditPostModal(state.modal.data);
       break;
@@ -78,6 +119,18 @@ function renderModal() {
     case 'edit_profile':
       html = renderEditProfileModal();
       break;
+    case 'report_content':
+      html = renderReportContentModal(state.modal.data);
+      break;
+    case 'block_confirm':
+      html = renderBlockConfirmModal(state.modal.data);
+      break;
+    case 'blocked_users':
+      html = renderBlockedUsersModal();
+      break;
+    case 'language_picker':
+      html = renderLanguagePickerModal();
+      break;
     default:
       html = '';
   }
@@ -95,16 +148,18 @@ function renderModal() {
   bindForumModals(modalRoot);
   bindSocialModals(modalRoot);
   bindEditProfileModal(modalRoot);
+  bindModerationTriggers(modalRoot);
 }
 
 function renderAuthenticatedApp(appRoot) {
   const user = state.currentUser;
+  const tabs = getTabs();
   const unreadNotifs = state.notifications.filter((n) => !n.is_read).length;
   const pendingFriends = state.friendFamilies.filter((f) => f.status === 'PENDING' && f.is_incoming).length;
   const currentTabMeta =
     state.activeTab === 'about'
-      ? { topTitle: 'Sobre Wawitapp', id: 'profile' }
-      : TABS.find((t) => t.id === state.activeTab) || TABS[1];
+      ? { topTitle: tr('Sobre Wawitapp', 'About Wawitapp'), id: 'profile' }
+      : tabs.find((t) => t.id === state.activeTab) || tabs[1];
 
   let mainContentHtml = '';
   if (state.activeTab === 'community') mainContentHtml = renderCommunityView();
@@ -122,11 +177,11 @@ function renderAuthenticatedApp(appRoot) {
           <img src="./assets/wawitapp_isotype.png" alt="Wawitapp" />
           <div>
             <div class="brand-title">Wawitapp</div>
-            <div class="brand-sub">Crianza 0–3 años</div>
+            <div class="brand-sub">${tr('Crianza 0–3 años', '0–3 Years Parenting')}</div>
           </div>
         </a>
 
-        ${TABS.map(
+        ${tabs.map(
           (tab) => `
           <button type="button" class="nav-item ${currentTabMeta.id === tab.id ? 'active' : ''}" data-nav-tab="${tab.id}">
             <span class="material-symbols-rounded ${currentTabMeta.id === tab.id ? 'filled' : ''}">${tab.icon}</span>
@@ -139,13 +194,13 @@ function renderAuthenticatedApp(appRoot) {
 
         <button type="button" class="nav-item" id="sidebar-friends-btn">
           <span class="material-symbols-rounded">diversity_3</span>
-          <span>Amistades</span>
+          <span>${tr('Amistades', 'Friends')}</span>
           ${pendingFriends > 0 ? `<span class="nav-badge">${pendingFriends}</span>` : ''}
         </button>
 
         <button type="button" class="nav-item" id="sidebar-notifs-btn">
           <span class="material-symbols-rounded">notifications</span>
-          <span>Notificaciones</span>
+          <span>${tr('Notificaciones', 'Notifications')}</span>
           ${unreadNotifs > 0 ? `<span class="nav-badge">${unreadNotifs}</span>` : ''}
         </button>
 
@@ -168,11 +223,11 @@ function renderAuthenticatedApp(appRoot) {
             <h1 class="topbar-title">${escapeHtml(currentTabMeta.topTitle)}</h1>
           </div>
           <div class="topbar-actions">
-            <button type="button" class="topbar-icon-btn" id="topbar-friends-btn" aria-label="Amistades">
+            <button type="button" class="topbar-icon-btn" id="topbar-friends-btn" aria-label="${tr('Amistades', 'Friends')}">
               <span class="material-symbols-rounded" style="font-size:20px;">group</span>
               ${pendingFriends > 0 ? `<span class="badge-dot">${pendingFriends}</span>` : ''}
             </button>
-            <button type="button" class="topbar-icon-btn" id="topbar-notifs-btn" aria-label="Notificaciones">
+            <button type="button" class="topbar-icon-btn" id="topbar-notifs-btn" aria-label="${tr('Notificaciones', 'Notifications')}">
               <span class="material-symbols-rounded" style="font-size:20px;">notifications</span>
               ${unreadNotifs > 0 ? `<span class="badge-dot">${unreadNotifs}</span>` : ''}
             </button>
@@ -186,8 +241,8 @@ function renderAuthenticatedApp(appRoot) {
     </div>
 
     <!-- Mobile Bottom Bar (same exact order as Android, Comunidad selected by default) -->
-    <nav class="mobile-bottom-nav" aria-label="Navegación principal">
-      ${TABS.map(
+    <nav class="mobile-bottom-nav" aria-label="${tr('Navegación principal', 'Main navigation')}">
+      ${tabs.map(
         (tab) => `
         <button type="button" class="mobile-nav-btn ${currentTabMeta.id === tab.id ? 'active' : ''}" data-nav-tab="${tab.id}">
           <span class="material-symbols-rounded ${currentTabMeta.id === tab.id ? 'filled' : ''}" style="font-size:22px;">${tab.icon}</span>
@@ -230,6 +285,7 @@ function renderAuthenticatedApp(appRoot) {
   else if (state.activeTab === 'forums') bindForumsEvents(appRoot);
   else if (state.activeTab === 'chat') bindChatEvents(appRoot);
   else if (state.activeTab === 'profile' || state.activeTab === 'about') bindProfileEvents(appRoot);
+  bindModerationTriggers(appRoot);
 }
 
 function captureFocusSnapshot() {
@@ -307,5 +363,5 @@ document.addEventListener('click', (e) => {
 subscribe(render);
 render();
 initAuth().catch((err) => {
-  showToast(err.message || 'No se pudo conectar con Wawitapp.', true);
+  showToast(err.message || tr('No se pudo conectar con Wawitapp.', 'Could not connect to Wawitapp.'), true);
 });

@@ -4,6 +4,7 @@ import {
   HISTORICAL_MODE_THRESHOLD_MONTHS,
   MAX_FAMILY_BABIES,
 } from './constants.js';
+import { getLanguage, tr } from './i18n.js';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -174,14 +175,16 @@ function pluralize(v, singular, plural) {
   return v === 1 ? `1 ${singular}` : `${v} ${plural}`;
 }
 
-export function formatBabyAgeDuration(birthIso) {
+export function formatBabyAgeDuration(birthIso, lang = getLanguage()) {
   const birth = parseLocalDate(birthIso);
   if (!birth) return '';
   const now = new Date();
   const totalDays = daysBetween(birth, now);
-  if (totalDays < 0) return 'Bebé en camino';
-  if (totalDays === 0) return 'Recién nacido (hoy)';
-  if (totalDays < 7) return pluralize(totalDays, 'día', 'días');
+  if (totalDays < 0) return tr('Bebé en camino', 'Baby on the way', lang);
+  if (totalDays === 0) return tr('Recién nacido (hoy)', 'Newborn (today)', lang);
+  if (totalDays < 7) {
+    return pluralize(totalDays, tr('día', 'day', lang), tr('días', 'days', lang));
+  }
 
   let years = now.getFullYear() - birth.getFullYear();
   let months = now.getMonth() - birth.getMonth();
@@ -196,41 +199,57 @@ export function formatBabyAgeDuration(birthIso) {
     months += 12;
   }
 
+  const dayUnit = [tr('día', 'day', lang), tr('días', 'days', lang)];
+  const weekUnit = [tr('semana', 'week', lang), tr('semanas', 'weeks', lang)];
+  const monthUnit = [tr('mes', 'month', lang), tr('meses', 'months', lang)];
+  const yearUnit = [tr('año', 'year', lang), tr('años', 'years', lang)];
+  const joinAnd = tr(' y ', ' and ', lang);
+
   if (years === 0 && months === 0) {
     const weeks = Math.floor(totalDays / 7);
     const rem = totalDays % 7;
     return rem === 0
-      ? pluralize(weeks, 'semana', 'semanas')
-      : `${pluralize(weeks, 'semana', 'semanas')} y ${pluralize(rem, 'día', 'días')}`;
+      ? pluralize(weeks, weekUnit[0], weekUnit[1])
+      : `${pluralize(weeks, weekUnit[0], weekUnit[1])}${joinAnd}${pluralize(rem, dayUnit[0], dayUnit[1])}`;
   }
   if (years === 0) {
-    const mt = pluralize(months, 'mes', 'meses');
-    return days > 0 ? `${mt} y ${pluralize(days, 'día', 'días')}` : mt;
+    const mt = pluralize(months, monthUnit[0], monthUnit[1]);
+    return days > 0 ? `${mt}${joinAnd}${pluralize(days, dayUnit[0], dayUnit[1])}` : mt;
   }
-  const yt = pluralize(years, 'año', 'años');
-  if (months > 0) return `${yt} y ${pluralize(months, 'mes', 'meses')}`;
-  if (days > 0) return `${yt} y ${pluralize(days, 'día', 'días')}`;
+  const yt = pluralize(years, yearUnit[0], yearUnit[1]);
+  if (months > 0) return `${yt}${joinAnd}${pluralize(months, monthUnit[0], monthUnit[1])}`;
+  if (days > 0) return `${yt}${joinAnd}${pluralize(days, dayUnit[0], dayUnit[1])}`;
   return yt;
 }
 
-export function formatBabyElapsedMessage(birthIso, babyName = '') {
+export function formatBabyElapsedMessage(birthIso, babyName = '', lang = getLanguage()) {
   const birth = parseLocalDate(birthIso);
   const clean = String(babyName || '').trim();
-  const useName = clean && clean.toLowerCase() !== 'mi bebé' ? clean : '';
-  if (!birth) return useName || 'Bebé Wawitapp';
+  const isGeneric = clean.toLowerCase() === 'mi bebé' || clean.toLowerCase() === 'my baby';
+  const useName = clean && !isGeneric ? clean : '';
+  if (!birth) return useName || tr('Bebé Wawitapp', 'Wawitapp Baby', lang);
   const totalDays = daysBetween(birth, new Date());
-  if (totalDays < 0) return useName ? `${useName} · Bebé en camino` : 'Bebé en camino';
-  if (totalDays === 0) return useName ? `${useName} nació hoy` : 'Tu bebé nació hoy';
-  const duration = formatBabyAgeDuration(birthIso);
-  return useName ? `${useName} lleva ${duration} contigo` : `Tu bebé lleva ${duration} contigo`;
+  if (totalDays < 0) {
+    const coming = tr('Bebé en camino', 'Baby on the way', lang);
+    return useName ? `${useName} · ${coming}` : coming;
+  }
+  if (totalDays === 0) {
+    return useName
+      ? tr(`${useName} nació hoy`, `${useName} was born today`, lang)
+      : tr('Tu bebé nació hoy', 'Your baby was born today', lang);
+  }
+  const duration = formatBabyAgeDuration(birthIso, lang);
+  return useName
+    ? tr(`${useName} lleva ${duration} contigo`, `${useName} is ${duration} old`, lang)
+    : tr(`Tu bebé lleva ${duration} contigo`, `Your baby is ${duration} old`, lang);
 }
 
-export function resolveMilestoneStage(birthIso) {
+export function resolveMilestoneStage(birthIso, lang = getLanguage()) {
   if (isHistoricalMode(birthIso)) {
     return {
       key: 'HISTORICAL',
-      badge: 'Modo Histórico 💛',
-      subtitle: 'Mayor de 36 meses · Listo para apoyar',
+      badge: tr('Modo Histórico 💛', 'Historical Mode 💛', lang),
+      subtitle: tr('Mayor de 36 meses · Listo para apoyar', 'Over 36 months · Ready to help', lang),
       image: './assets/baby_stage_historical.jpg',
       isHistorical: true,
       progress: 100,
@@ -243,8 +262,8 @@ export function resolveMilestoneStage(birthIso) {
   if (totalDays < 30) {
     return {
       key: 'NEWBORN',
-      badge: 'Primeros días ✨',
-      subtitle: 'Recién nacido · Etapa de bienvenida',
+      badge: tr('Primeros días ✨', 'First days ✨', lang),
+      subtitle: tr('Recién nacido · Etapa de bienvenida', 'Newborn · Welcome stage', lang),
       image: './assets/baby_stage_newborn.jpg',
       isHistorical: false,
       progress,
@@ -253,8 +272,8 @@ export function resolveMilestoneStage(birthIso) {
   if (months < 12) {
     return {
       key: 'INFANT',
-      badge: 'Primer año 💜',
-      subtitle: 'Etapa lactante · Creciendo cada día',
+      badge: tr('Primer año 💜', 'First year 💜', lang),
+      subtitle: tr('Etapa lactante · Creciendo cada día', 'Infant stage · Growing every day', lang),
       image: './assets/baby_stage_infant.jpg',
       isHistorical: false,
       progress,
@@ -262,8 +281,8 @@ export function resolveMilestoneStage(birthIso) {
   }
   return {
     key: 'TODDLER',
-    badge: 'Peque explorador 🌱',
-    subtitle: 'De 1 a 3 años · Modo Activo',
+    badge: tr('Peque explorador 🌱', 'Little explorer 🌱', lang),
+    subtitle: tr('De 1 a 3 años · Modo Activo', 'Ages 1 to 3 · Active Mode', lang),
     image: './assets/baby_stage_toddler.jpg',
     isHistorical: false,
     progress,
@@ -271,13 +290,14 @@ export function resolveMilestoneStage(birthIso) {
 }
 
 export function normalizeFamilyBabies(babies, fallbackBirthIso = null) {
+  const lang = getLanguage();
   const limited = (babies || []).slice(0, MAX_FAMILY_BABIES).filter((b) => b && b.birth_date);
   if (!limited.length) {
-    return fallbackBirthIso ? [{ id: 'baby-1', name: 'Mi bebé', birth_date: fallbackBirthIso }] : [];
+    return fallbackBirthIso ? [{ id: 'baby-1', name: tr('Mi bebé', 'My baby', lang), birth_date: fallbackBirthIso }] : [];
   }
   return limited.map((b, idx) => ({
     id: (b.id || '').trim() || `baby-${idx + 1}`,
-    name: (b.name || '').trim() || (limited.length === 1 ? 'Mi bebé' : `Bebé ${idx + 1}`),
+    name: (b.name || '').trim() || (limited.length === 1 ? tr('Mi bebé', 'My baby', lang) : `${tr('Bebé', 'Baby', lang)} ${idx + 1}`),
     birth_date: b.birth_date,
   }));
 }
@@ -288,33 +308,36 @@ export function resolveEffectiveBabyBirthDate(babies, fallbackBirthIso = null) {
   return valid.reduce((latest, cur) => (cur > latest ? cur : latest), valid[0]);
 }
 
-export function formatRelativeTime(iso) {
-  if (!iso) return 'Hace un momento';
+export function formatRelativeTime(iso, lang = getLanguage()) {
+  if (!iso) return tr('Hace un momento', 'Just now', lang);
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   const diffMs = Date.now() - date.getTime();
   const mins = Math.floor(diffMs / 60000);
   const hours = Math.floor(diffMs / 3600000);
   const days = Math.floor(diffMs / 86400000);
-  if (mins < 1) return 'Ahora mismo';
-  if (mins < 60) return `Hace ${mins} min`;
-  if (hours < 24) return hours === 1 ? 'Hace 1 hora' : `Hace ${hours} horas`;
-  if (days === 1) return 'Ayer';
-  if (days < 7) return `Hace ${days} días`;
-  return date.toLocaleDateString('es-ES');
+  if (mins < 1) return tr('Ahora mismo', 'Just now', lang);
+  if (mins < 60) return tr(`Hace ${mins} min`, `${mins}m ago`, lang);
+  if (hours < 24) {
+    return hours === 1 ? tr('Hace 1 hora', '1h ago', lang) : tr(`Hace ${hours} horas`, `${hours}h ago`, lang);
+  }
+  if (days === 1) return tr('Ayer', 'Yesterday', lang);
+  if (days < 7) return tr(`Hace ${days} días`, `${days}d ago`, lang);
+  return date.toLocaleDateString(lang === 'en' ? 'en-US' : 'es-ES');
 }
 
-export function formatChatTime(iso) {
+export function formatChatTime(iso, lang = getLanguage()) {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   const now = new Date();
+  const locale = lang === 'en' ? 'en-US' : 'es-ES';
   const sameDay =
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
   if (sameDay) {
-    return date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
   }
   const yest = new Date(now);
   yest.setDate(now.getDate() - 1);
@@ -323,14 +346,14 @@ export function formatChatTime(iso) {
     date.getMonth() === yest.getMonth() &&
     date.getDate() === yest.getDate()
   ) {
-    return 'Ayer';
+    return tr('Ayer', 'Yesterday', lang);
   }
-  return date.toLocaleDateString('es-ES');
+  return date.toLocaleDateString(locale);
 }
 
 export function extractDisplayAuthorName(raw) {
   const before = String(raw || '').split(' · ')[0].trim();
-  return before || String(raw || '').trim() || 'Familia Wawitapp';
+  return before || String(raw || '').trim() || tr('Familia Wawitapp', 'Wawitapp Family');
 }
 
 export function extractLocationFromAuthorName(raw) {
@@ -345,7 +368,7 @@ export function formatFriendshipDisplayName(memberNames, familyName) {
     .trim()
     .replace(/^Familia\s+de(?:\s+|$)/i, '')
     .trim();
-  return cleanFamily || 'Amistad Wawitapp';
+  return cleanFamily || tr('Amistad Wawitapp', 'Wawitapp Friend');
 }
 
 export function prioritizeUserForumThreads(threads) {
@@ -389,14 +412,14 @@ export function resolveOrderedComments(
 export function compressImageFile(file, maxDimension = 1280, quality = 0.82) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
-      reject(new Error('Elige una foto válida (JPEG, PNG o WebP).'));
+      reject(new Error(tr('Elige una foto válida (JPEG, PNG o WebP).', 'Please choose a valid photo (JPEG, PNG, or WebP).')));
       return;
     }
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('No se pudo leer la imagen seleccionada.'));
+    reader.onerror = () => reject(new Error(tr('No se pudo leer la imagen seleccionada.', 'Could not read the selected image.')));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('No se pudo procesar esta imagen.'));
+      img.onerror = () => reject(new Error(tr('No se pudo procesar esta imagen.', 'Could not process this image.')));
       img.onload = () => {
         const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
         const width = Math.max(1, Math.round(img.width * scale));
@@ -409,7 +432,7 @@ export function compressImageFile(file, maxDimension = 1280, quality = 0.82) {
         canvas.toBlob(
           (blob) => {
             if (!blob) {
-              reject(new Error('No se pudo comprimir la foto.'));
+              reject(new Error(tr('No se pudo comprimir la foto.', 'Could not compress the photo.')));
               return;
             }
             resolve({ blob, extension: 'jpg', contentType: 'image/jpeg' });
@@ -424,27 +447,121 @@ export function compressImageFile(file, maxDimension = 1280, quality = 0.82) {
   });
 }
 
-export function toFriendlySpanishError(error, fallback = 'Ocurrió un error inesperado.') {
+export function toFriendlySpanishError(error, fallback = tr('Ocurrió un error inesperado.', 'An unexpected error occurred.')) {
   const msg = String(error?.message || error || '').trim();
   const lower = msg.toLowerCase();
   if (!msg) return fallback;
-  if (lower.includes('invalid login credentials')) return 'Correo o contraseña incorrectos.';
-  if (lower.includes('email not confirmed')) return 'Tu correo aún no ha sido confirmado. Revisa tu bandeja.';
+  if (lower.includes('invalid login credentials')) {
+    return tr('Correo o contraseña incorrectos.', 'Incorrect email or password.');
+  }
+  if (lower.includes('email not confirmed')) {
+    return tr(
+      'Tu correo aún no ha sido confirmado. Revisa tu bandeja.',
+      'Your email is not confirmed yet. Check your inbox.'
+    );
+  }
   if (lower.includes('already registered') || lower.includes('user already exists')) {
-    return 'Ya existe una cuenta registrada con este correo.';
+    return tr(
+      'Ya existe una cuenta registrada con este correo electrónico. Inicia sesión.',
+      'An account is already registered with this email address. Please sign in.'
+    );
   }
   if (lower.includes('failed to fetch') || lower.includes('networkerror')) {
-    return 'No pudimos conectar con el servidor. Verifica tu conexión a internet.';
+    return tr(
+      'No pudimos conectar con el servidor. Verifica tu conexión a internet.',
+      'Could not connect to the server. Check your internet connection.'
+    );
   }
-  if (lower.includes('jwt expired')) return 'Tu sesión expiró. Vuelve a iniciar sesión.';
+  if (lower.includes('jwt expired')) {
+    return tr('Tu sesión expiró. Vuelve a iniciar sesión.', 'Your session expired. Please sign in again.');
+  }
   if (lower.includes('oauth state not found') || lower.includes('bad_oauth_state')) {
-    return 'La sesión de autorización con Google expiró o ya fue utilizada. Vuelve a pulsar «Continuar con Google».';
+    return tr(
+      'La sesión de autorización con Google expiró o ya fue utilizada. Vuelve a pulsar «Continuar con Google».',
+      'The Google sign-in session expired or was already used. Press "Continue with Google" again.'
+    );
   }
   if (lower.includes('access_denied') || lower.includes('user cancelled') || lower.includes('user denied')) {
-    return 'Cancelaste el inicio de sesión con Google.';
+    return tr('Cancelaste el inicio de sesión con Google.', 'Google sign-in was cancelled.');
   }
   if (lower.includes('invalid token') || lower.includes('otp')) {
-    return 'El código de verificación es inválido o ha expirado.';
+    return tr(
+      'El código de verificación es inválido o ha expirado.',
+      'The verification code is invalid or expired.'
+    );
   }
   return msg;
+}
+
+export function isBlockedTarget(userId, familyId, blockedUserIds = [], blockedFamilyIds = []) {
+  const uBlocked = Boolean(userId && blockedUserIds.includes(userId));
+  const fBlocked = Boolean(familyId && blockedFamilyIds.includes(familyId));
+  return uBlocked || fBlocked;
+}
+
+export function resolveVisibleCommunityPosts({
+  posts = [],
+  filter = 'ALL',
+  currentUser = null,
+  friendFamilies = [],
+  blockedUserIds = [],
+  blockedFamilyIds = [],
+}) {
+  const acceptedFriendFamilyIds = new Set(
+    friendFamilies.filter((f) => f.status === 'ACCEPTED').map((f) => f.family_id).filter(Boolean)
+  );
+  const userLocation = String(currentUser?.manual_location || '').trim();
+  const hasUserRegion =
+    userLocation.length > 0 && userLocation.toLowerCase() !== 'hogar compartido';
+
+  const visible = [];
+  for (const post of posts) {
+    if (isBlockedTarget(post.author_id, post.family_id, blockedUserIds, blockedFamilyIds)) {
+      continue;
+    }
+
+    const isOwnHousehold = Boolean(
+      (currentUser?.family_id && post.family_id === currentUser.family_id) ||
+        (currentUser?.id && post.author_id === currentUser.id)
+    );
+    const isFriend = Boolean(post.family_id && acceptedFriendFamilyIds.has(post.family_id));
+
+    if (post.audience === 'FRIENDS' && !isOwnHousehold && !isFriend) {
+      continue;
+    }
+
+    if (filter === 'FRIENDS') {
+      if (!isOwnHousehold && !isFriend && post.audience !== 'FRIENDS') {
+        continue;
+      }
+    } else if (hasUserRegion && !isOwnHousehold && !isSameResidenceArea(userLocation, post.resolvedLocation)) {
+      continue;
+    }
+
+    const visibleComments = (post.comments || []).filter(
+      (c) => !blockedUserIds.includes(c.author_id)
+    );
+    if (visibleComments.length !== (post.comments || []).length) {
+      const removed = (post.comments || []).length - visibleComments.length;
+      visible.push({
+        ...post,
+        comments: visibleComments,
+        comments_count: Math.max(visibleComments.length, (post.comments_count || 0) - removed),
+      });
+    } else {
+      visible.push(post);
+    }
+  }
+
+  const tierOf = (p) => {
+    if (p.family_id && acceptedFriendFamilyIds.has(p.family_id)) return 0;
+    if ((currentUser?.family_id && p.family_id === currentUser.family_id) || p.author_id === currentUser?.id) return 1;
+    return 1 + locationProximityTier(userLocation, p.resolvedLocation);
+  };
+
+  return visible.sort((a, b) => {
+    const tierDiff = tierOf(a) - tierOf(b);
+    if (tierDiff !== 0) return tierDiff;
+    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  });
 }
